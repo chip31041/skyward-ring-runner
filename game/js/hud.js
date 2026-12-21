@@ -1,12 +1,12 @@
 /* ---------------- HUD: slim warm glass ---------------- */
 function hudBox(x,y,w,h){
   const g=ctx.createLinearGradient(x,y,x,y+h);
-  g.addColorStop(0,"rgba(34,30,54,0.52)");
-  g.addColorStop(1,"rgba(24,24,44,0.42)");
+  g.addColorStop(0,"rgba(28,26,50,0.50)");
+  g.addColorStop(1,"rgba(20,20,40,0.42)");
   ctx.fillStyle=g;
-  ctx.strokeStyle="rgba(255,214,160,0.38)"; ctx.lineWidth=1.2;
-  ctx.beginPath(); ctx.roundRect(x,y,w,h,10); ctx.fill(); ctx.stroke();
-  ctx.strokeStyle="rgba(255,255,255,0.14)";
+  ctx.strokeStyle="rgba(255,214,160,0.34)"; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.roundRect(x,y,w,h,12); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle="rgba(255,255,255,0.20)";
   ctx.beginPath(); ctx.moveTo(x+9,y+1.2); ctx.lineTo(x+w-9,y+1.2); ctx.stroke();
 }
 function drawHUD(){
@@ -41,19 +41,19 @@ function drawHUD(){
   if (!cockpit){
     // speed / altitude slim glass boxes (hidden in cockpit: gauges show them)
     hudBox(16,H*0.315,92,74);
-    ctx.fillStyle="#f2cfa4"; ctx.font="700 11px 'Segoe UI',sans-serif";
+    ctx.fillStyle="#f2cfa4"; ctx.font="700 10px 'Segoe UI',sans-serif";
     ctx.fillText("SPEED",62,H*0.315+20);
-    ctx.fillStyle="#ffffff"; ctx.font="800 27px 'Segoe UI',sans-serif";
+    ctx.fillStyle="#ffffff"; ctx.font="900 29px 'Segoe UI',sans-serif";
     ctx.fillText(knots,62,H*0.315+48);
     ctx.fillStyle="#f2cfa4"; ctx.font="700 11px 'Segoe UI',sans-serif";
-    ctx.fillText("knots",62,H*0.315+65);
+    ctx.font="700 9.5px 'Segoe UI',sans-serif"; ctx.fillText("knots",62,H*0.315+65);
     hudBox(W-108,H*0.315,92,74);
     ctx.fillStyle="#f2cfa4"; ctx.font="700 11px 'Segoe UI',sans-serif";
     ctx.fillText("ALTITUDE",W-62,H*0.315+20);
-    ctx.fillStyle="#ffffff"; ctx.font="800 25px 'Segoe UI',sans-serif";
+    ctx.fillStyle="#ffffff"; ctx.font="900 27px 'Segoe UI',sans-serif";
     ctx.fillText(feet.toLocaleString("en-US"),W-62,H*0.315+48);
     ctx.fillStyle="#f2cfa4"; ctx.font="700 11px 'Segoe UI',sans-serif";
-    ctx.fillText("feet",W-62,H*0.315+65);
+    ctx.font="700 9.5px 'Segoe UI',sans-serif"; ctx.fillText("feet",W-62,H*0.315+65);
     // vertical-speed ribbon under altitude
     const vsFpm=Math.round(S.vspeed*196.85);
     hudBox(W-108,H*0.315+82,92,42);
@@ -84,7 +84,7 @@ function drawHUD(){
   // score / rings / multiplier / next-ring distance
   hudBox(16,14,232,56);
   ctx.textAlign="left";
-  ctx.fillStyle="#ffd98a"; ctx.font="800 19px 'Segoe UI',sans-serif";
+  ctx.fillStyle="#ffd98a"; ctx.font="900 20px 'Segoe UI',sans-serif";
   ctx.fillText("SCORE "+S.score,29,39);
   const mult=scoreMultiplier();
   if (mult>1){
@@ -92,21 +92,38 @@ function drawHUD(){
     ctx.fillStyle="#ff9a3e"; ctx.font="900 15px 'Segoe UI',sans-serif";
     ctx.fillText("x"+mult,29+sw+10,39);
   }
-  ctx.fillStyle="#ffeeda"; ctx.font="700 13.5px 'Segoe UI',sans-serif";
+  ctx.fillStyle="#ffeeda"; ctx.font="800 14px 'Segoe UI',sans-serif";
   const next=S.ring<RINGS.length?RINGS[S.ring]:null;
   ctx.fillText("Rings "+S.ring+" / "+RINGS.length+
     (next?"   ·   NEXT "+Math.round(Math.hypot(next.x-S.x,next.z-S.z))+" m"
          :"   ·   LAND AT RUNWAY"),29,60);
-  // clock + wind
+  // race position + boost meter under the score box
+  hudBox(16,78,232,44);
+  ctx.textAlign="left";
+  ctx.fillStyle="#ffffff"; ctx.font="900 19px 'Segoe UI',sans-serif";
+  ctx.fillText("POS "+racePosition()+" / 6",29,106);
+  ctx.fillStyle="#ff9ae2"; ctx.font="800 9.5px 'Segoe UI',sans-serif";
+  ctx.fillText("BOOST",118,94);
+  ctx.fillStyle="rgba(255,255,255,0.16)";
+  ctx.beginPath(); ctx.roundRect(118,99,116,9,4.5); ctx.fill();
+  const bg2=ctx.createLinearGradient(118,0,234,0);
+  bg2.addColorStop(0,"#ff5cd6"); bg2.addColorStop(1,"#ffd23e");
+  ctx.fillStyle=S.boostT>0?"#ffffff":bg2;
+  ctx.beginPath(); ctx.roundRect(118,99,116*clamp(S.boost,0,100)/100,9,4.5); ctx.fill();
+  ctx.fillStyle="#f2cfa4"; ctx.font="700 8.5px 'Segoe UI',sans-serif";
+  ctx.fillText("SPACE",118,120);
+  // clock + wind + weather
   const urgent=S.timeLeft<20;
-  hudBox(W-156,14,140,56);
+  hudBox(W-156,14,140,70);
   ctx.textAlign="center";
   ctx.fillStyle=urgent?"#ff6a5e":"#ffffff"; ctx.font="800 24px 'Segoe UI',sans-serif";
   const tl=Math.max(0,S.timeLeft);
   ctx.fillText(Math.floor(tl/60)+":"+String(Math.floor(tl%60)).padStart(2,"0"),W-86,41);
   ctx.fillStyle="#f2cfa4"; ctx.font="700 10.5px 'Segoe UI',sans-serif";
   const windFrom=Math.round(((S.windDir*180/Math.PI)%360+360)%360);
-  ctx.fillText("DUSK "+duskClock(S.elapsed)+" · WIND "+String(windFrom).padStart(3,"0")+"° "+Math.round(S.windSpd)+"kt",W-86,60);
+  ctx.fillText("DUSK "+duskClock(S.elapsed)+" · WIND "+String(windFrom).padStart(3,"0")+"° "+Math.round(S.windSpd)+"kt",W-86,58);
+  ctx.fillStyle=S.rain>0.12?"#a8d8ff":"#bfe8c8"; ctx.font="800 10.5px 'Segoe UI',sans-serif";
+  ctx.fillText("WX "+S.weather,W-86,74);
   drawMinimap();
   // small translucent toast
   if (S.msgT>0 && S.msg){
@@ -123,11 +140,19 @@ function drawHUD(){
   // PERFECT / COMBO pop
   if (S.popT>0 && S.popText){
     const f=1-S.popT/1.5, scale=1+0.35*Math.exp(-f*7);
-    ctx.save(); ctx.translate(W/2,H*0.30); ctx.scale(scale,scale);
+    ctx.save(); ctx.translate(W/2,H*0.235); ctx.scale(scale,scale);
     ctx.textAlign="center";
-    ctx.font="900 40px 'Segoe UI',sans-serif";
-    ctx.shadowColor="rgba(255,170,40,0.9)"; ctx.shadowBlur=22;
-    ctx.fillStyle="rgba(255,226,150,"+clamp(S.popT,0,1)+")";
+    ctx.font="900 30px 'Segoe UI',sans-serif";
+    ctx.shadowColor="rgba(255,176,64,0.55)"; ctx.shadowBlur=14; ctx.shadowOffsetY=2;
+    ctx.lineWidth=3.2; ctx.lineJoin="round";
+    ctx.strokeStyle="rgba(66,36,8,"+(0.88*clamp(S.popT,0,1))+")";
+    ctx.strokeText(S.popText,0,0);
+    ctx.shadowBlur=5;
+    const pg=ctx.createLinearGradient(0,-26,0,6);
+    pg.addColorStop(0,"rgba(255,248,214,"+clamp(S.popT,0,1)+")");
+    pg.addColorStop(0.55,"rgba(255,214,110,"+clamp(S.popT,0,1)+")");
+    pg.addColorStop(1,"rgba(240,160,52,"+clamp(S.popT,0,1)+")");
+    ctx.fillStyle=pg;
     ctx.fillText(S.popText,0,0);
     ctx.restore();
   }
@@ -192,9 +217,22 @@ function drawMinimap(){
     ctx.fillStyle=i===S.ring?"#ffd23e":"#7adcf5"; ctx.fill();
     ctx.strokeStyle="rgba(30,26,50,0.6)"; ctx.lineWidth=1; ctx.stroke();
   });
+  // storm cell + rival racers
+  const sc=stormCentre();
+  ctx.beginPath();
+  ctx.arc(cx+(sc.x-S.x)*scale,cy-(sc.z-S.z)*scale,STORM.r*scale,0,TAU);
+  ctx.fillStyle="rgba(70,80,120,0.38)"; ctx.fill();
+  ctx.strokeStyle="rgba(170,200,240,0.6)"; ctx.lineWidth=1.4; ctx.stroke();
+  for(const rv of RIVALS){
+    const rp=rivalPos(rv);
+    ctx.beginPath();
+    ctx.arc(cx+(rp.x-S.x)*scale,cy-(rp.z-S.z)*scale,4,0,TAU);
+    ctx.fillStyle=rv.col; ctx.fill();
+    ctx.strokeStyle="rgba(255,255,255,0.85)"; ctx.lineWidth=1.2; ctx.stroke();
+  }
   ctx.restore();
   ctx.beginPath(); ctx.arc(cx,cy,r,0,TAU);
-  ctx.strokeStyle="rgba(255,214,160,0.55)"; ctx.lineWidth=2; ctx.stroke();
+  ctx.strokeStyle="rgba(255,214,160,0.34)"; ctx.lineWidth=1.6; ctx.stroke();
   ctx.save(); ctx.translate(cx,cy); ctx.rotate(S.heading);
   ctx.fillStyle="#ffffff";
   ctx.beginPath(); ctx.moveTo(0,-10); ctx.lineTo(6,8); ctx.lineTo(0,4); ctx.lineTo(-6,8);

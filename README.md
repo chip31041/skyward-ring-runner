@@ -5,10 +5,11 @@
 [![reward](https://make.fun/badge/best-flight-game-20261220-1200/chip31041/skyward-ring-runner/reward.svg)](https://make.fun/bounty/best-flight-game-20261220-1200?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261220-1200)
 
 A complete original flight game in static files — no network
-requests, no external assets. Thread the golden rings over a river
-valley, patchwork fields and pine hills at golden hour, beat the
-clock, mind the stall, fuel and crosswind, then grease the landing
-back home.
+requests, no external assets. Race five rival pilots through the
+rings as a rain cell breaks over the sunset bay: lighthouse,
+rainbow, waterfall canyon and festival fireworks. Boost through
+the magenta rings, beat the clock, mind the stall, fuel and
+crosswind, then grease the landing back home.
 
 ![Chase view over the valley](screenshots/01-chase-rings.jpg)
 ![Cockpit with lit instruments](screenshots/02-cockpit.jpg)
@@ -31,14 +32,23 @@ desktop browser. Everything runs offline from static files.
 | ← / → or A / D | Bank |
 | ↑ / ↓ or W / S | Pitch |
 | Shift / Ctrl, mouse wheel | Throttle |
+| Space (hold) | Boost — magenta boost rings refill the meter |
 | Mouse move | Steer |
 | C | Chase / cockpit camera |
 | P | Pause |
 | R | Restart |
 | M | Mute |
+| Q | Render quality — auto / high / off (DPR + supersampling AA) |
 
 ## What's inside
 
+- A 6-plane race: five named rivals (VIPER, AZURE, SOL, MINT,
+  VIOLET) fly the course laying coloured smoke, with a live
+  POS 1/6–6/6 readout, minimap dots and name tags. SPACE boost
+  with flame, FOV kick and speed lines; magenta boost rings
+  refill the meter. Dynamic weather: a drifting rain cell with
+  rain shaft, lightning, gusts, windshield droplets and a HUD
+  WX readout, breaking into a double rainbow over the bay.
 - Perfect/Combo ring scoring with a visible score multiplier,
   fuel burn coupled to throttle, living crosswind drift,
   particles (wingtip condensation in hard turns, exhaust puffs,
@@ -54,7 +64,15 @@ desktop browser. Everything runs offline from static files.
   shadows, riverside villages with lit windows, chimney smoke and a
   church spire, drifting hot-air balloons with burner flames, a
   skein of geese, and a full airfield with runway markings and an
-  animated windsock, edge lights, hangars and a tower.
+  animated windsock, edge lights, hangars and a tower. The valley
+  opens east into a sunset bay with a molten sun-glitter lane,
+  foam shoreline, sailboats and a red-striped lighthouse sweeping
+  its beam; west, a three-tier waterfall drapes over a sloped
+  rock massif — upper plunge, ledge pool, lower plunge, rapids —
+  into a plunge pool whose outflow river winds away east, mist
+  rainbow overhead. Rolling fbm hills undulate under the whole
+  course (runway meadow kept flat); fireworks and paper
+  lanterns rise over the festival village by the runway.
 - An 8-ring course: numbered gold target ring with distance tag,
   centre bonuses, +9s per ring, miss detection.
 - Chase camera with a detailed low-wing aircraft (bank, prop blur,
@@ -64,11 +82,17 @@ desktop browser. Everything runs offline from static files.
   radio stack with lit COM/NAV/GPS readouts, switch row, circuit
   breakers, warning lamps, golden dust motes and yoke.
 - HUD: compass tape, speed/altitude/vertical-speed readouts, score
-  with multiplier, next-ring distance, clock with dusk time and
-  wind, throttle/fuel bars, north-up minimap with river/runway/rings.
+  with multiplier, race position, boost meter, next-ring distance,
+  clock with dusk time, wind and weather, throttle/fuel bars,
+  north-up minimap with river, coast, storm cell, rivals and rings.
 - Flight model with throttle, drag, climb penalty and stall;
   terrain collision and gentle-landing detection.
 - Generated WebAudio engine hum, ring chimes and touchdown thud.
+- Crisp rendering: devicePixelRatio (cap 2) plus adaptive
+  supersampling anti-aliasing (Q cycles auto/high/off; frame-time
+  EMA steps the supersample factor 1–2x), finer terrain mesh and
+  2x cloud sprites at high quality, and gradient dithering so the
+  dusk sky and water never band.
 
 ---
 

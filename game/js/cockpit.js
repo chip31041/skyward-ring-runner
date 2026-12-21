@@ -40,7 +40,7 @@ function gauge(cx,cy,r,label,value,min,max,unit,fmt,arcs){
   if (arcs) for(const [v0,v1,col] of arcs) gaugeArc(cx,cy,r,v0,v1,min,max,col);
   const a0=Math.PI*0.75, a1=Math.PI*2.25;
   ctx.fillStyle="#eef3f8"; ctx.strokeStyle="#eef3f8";
-  ctx.font="600 "+Math.max(9,r*0.20)+"px 'Segoe UI',sans-serif"; ctx.textAlign="center";
+  ctx.font="700 "+Math.max(10,r*0.22)+"px 'Segoe UI',sans-serif"; ctx.textAlign="center";
   for(let i=0;i<=10;i++){
     const a=a0+(a1-a0)*i/10, big=i%5===0;
     ctx.lineWidth=big?2.4:1.2;
@@ -59,7 +59,7 @@ function gauge(cx,cy,r,label,value,min,max,unit,fmt,arcs){
   ctx.beginPath(); ctx.moveTo(cx-Math.cos(va)*r*0.16,cy-Math.sin(va)*r*0.16);
   ctx.lineTo(cx+Math.cos(va)*r*0.79,cy+Math.sin(va)*r*0.79); ctx.stroke();
   ctx.beginPath(); ctx.arc(cx,cy,r*0.11,0,TAU); ctx.fillStyle="#dde3ea"; ctx.fill();
-  ctx.fillStyle="#ffd98a"; ctx.font="700 "+Math.max(9,r*0.19)+"px 'Segoe UI',sans-serif";
+  ctx.fillStyle="#ffd98a"; ctx.font="800 "+Math.max(10,r*0.21)+"px 'Segoe UI',sans-serif";
   ctx.fillText(label,cx,cy+r*0.52);
   if (unit){ ctx.fillStyle="#a8b8c8"; ctx.font="600 "+Math.max(8,r*0.15)+"px 'Segoe UI',sans-serif";
     ctx.fillText(unit,cx,cy+r*0.72); }
@@ -151,16 +151,16 @@ function headingGauge(cx,cy,r,hdgDeg){
   glassReflection(cx,cy,r);
 }
 function drawCockpit(){
-  const panelY=H*0.665;
+  const panelY=H*0.705;   // v7.6: panel shrunk, more terrain + ring
   // narrower windshield pillars with gradient + rivets
   for(const side of [0,1]){
     const x0=side?W:0, dir=side?-1:1;
     const g=ctx.createLinearGradient(x0,0,x0+dir*W*0.13,0);
-    g.addColorStop(0,"#0d1119"); g.addColorStop(1,"#2c313c");
+    g.addColorStop(0,"rgba(13,17,25,0.96)"); g.addColorStop(1,"rgba(44,49,60,0.55)"); // soft vignette pillar
     ctx.fillStyle=g;
     ctx.beginPath();
     ctx.moveTo(x0,0); ctx.lineTo(x0+dir*W*0.045,0);
-    ctx.lineTo(x0+dir*W*0.105,panelY); ctx.lineTo(x0,panelY+40);
+    ctx.lineTo(x0+dir*W*0.080,panelY); ctx.lineTo(x0,panelY+40);
     ctx.closePath(); ctx.fill();
     ctx.fillStyle="rgba(220,228,238,0.5)";
     for(let i=0;i<7;i++){
@@ -169,13 +169,13 @@ function drawCockpit(){
       ctx.arc(x0+dir*W*(0.030+f*0.045),H*0.05+f*(panelY-H*0.08),2.1,0,TAU); ctx.fill();
     }
   }
-  ctx.fillStyle="#10141d"; ctx.fillRect(0,0,W,H*0.030);
+  ctx.fillStyle="rgba(16,20,29,0.92)"; ctx.fillRect(0,0,W,H*0.022);
   // windshield reflection streak
   ctx.save();
   ctx.beginPath(); ctx.rect(0,0,W,panelY); ctx.clip();
   const wg=ctx.createLinearGradient(W*0.18,0,W*0.52,H*0.5);
   wg.addColorStop(0,"rgba(255,240,220,0)");
-  wg.addColorStop(0.5,"rgba(255,240,220,0.07)");
+  wg.addColorStop(0.5,"rgba(255,240,220,0.04)"); // less windshield fog
   wg.addColorStop(1,"rgba(255,240,220,0)");
   ctx.fillStyle=wg;
   ctx.beginPath();
@@ -183,10 +183,10 @@ function drawCockpit(){
   ctx.closePath(); ctx.fill();
   ctx.restore();
   // golden dust motes drifting in the windshield light
-  for(let i=0;i<46;i++){
+  for(let i=0;i<24;i++){
     const dx=((hash2(i,61)+S.t*0.006*(0.5+hash2(i,62)))%1)*W;
     const dy=H*0.06+hash2(i,63)*panelY*0.82+Math.sin(S.t*0.7+i*1.9)*5;
-    const a=0.10+0.30*Math.abs(Math.sin(S.t*1.3+i*2.7));
+    const a=0.06+0.18*Math.abs(Math.sin(S.t*1.3+i*2.7));
     ctx.beginPath(); ctx.arc(dx,dy,hash2(i,64)>0.85?2.2:1.3,0,TAU);
     ctx.fillStyle="rgba(255,226,180,"+a+")"; ctx.fill();
   }
@@ -218,7 +218,7 @@ function drawCockpit(){
   for(let x=26;x<W;x+=64){ ctx.beginPath(); ctx.arc(x,H-15,2.6,0,TAU); ctx.fill(); }
   for(let x=58;x<W;x+=128){ ctx.beginPath(); ctx.arc(x,panelY+44,2.2,0,TAU); ctx.fill(); }
 
-  const cy=panelY+(H-panelY)*0.50, r=Math.min(H*0.115,W*0.072);
+  const cy=panelY+(H-panelY)*0.47, r=Math.min(H*0.098,W*0.064);
   const knots=S.speed*1.944, feet=S.y*3.281, vsi=S.vspeed*196.85;
   const hdg=((S.heading*180/Math.PI)%360+360)%360;
   gauge(W*0.205,cy,r,"AIRSPEED",knots,0,240,"knots",v=>Math.round(v/10)*10,
@@ -297,7 +297,7 @@ function drawCockpit(){
     ctx.strokeStyle="#ffd98a"; ctx.stroke();
   }
   // switch row + circuit breakers along the panel foot
-  const swY=H-38;
+  const swY=H-30;
   const switches=[["BAT",true],["ALT",true],["NAV",true],["STROBE",(S.t%1.2)<0.5],
                   ["LAND",S.y<140],["PITOT",true],["FUEL P",S.fuel>0]];
   switches.forEach(([name,on],i)=>{

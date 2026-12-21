@@ -10,7 +10,7 @@ function step(dt){
     S.z += Math.cos(S.heading)*S.speed*dt*0.55;
     S.y = 128 + 14*Math.sin(S.t*0.23);
     if (S.z>1500){ S.z=60; S.x=0; }
-    updateParticles(dt);
+    updateParticles(dt); updateStorm(dt);
     return;
   }
   if (S.mode!=="flying") return;
@@ -19,9 +19,10 @@ function step(dt){
   if (S.popT>0) S.popT-=dt;
   if (S.flash>0) S.flash=Math.max(0,S.flash-dt*2.2);
 
-  // living wind: slow veer + gusts
+  // living wind: slow veer + gusts, harder inside the rain cell
   S.windDir = 2.35 + 0.35*Math.sin(S.t*0.045);
-  S.windSpd = 7 + 3.2*Math.sin(S.t*0.13+1.2) + 1.6*Math.sin(S.t*0.47);
+  S.windSpd = 7 + 3.2*Math.sin(S.t*0.13+1.2) + 1.6*Math.sin(S.t*0.47)
+            + (S.rain||0)*9;
 
   let rollIn=0, pitchIn=0;
   if (keys.ArrowLeft||keys.KeyA) rollIn-=1;
@@ -37,16 +38,22 @@ function step(dt){
   if (keys.ShiftLeft||keys.ShiftRight||keys.Equal) S.throttle=clamp(S.throttle+dt*0.55,0,1);
   if (keys.ControlLeft||keys.ControlRight||keys.Minus) S.throttle=clamp(S.throttle-dt*0.55,0,1);
 
-  const targetRoll = rollIn*1.05;
+  const gust = (S.rain||0)*0.30*Math.sin(S.t*2.6)+((S.rain||0)>0.4?0.14*Math.sin(S.t*7.3):0);
+  const targetRoll = rollIn*1.05 + gust;
   S.roll += (targetRoll-S.roll)*Math.min(1,dt*4.2);
   S.pitch = clamp(S.pitch + pitchIn*dt*0.85 - S.pitch*dt*0.35, -0.62, 0.62);
   S.heading += Math.sin(S.roll)*dt*0.62*clamp(S.speed/60,0.5,1.5);
 
-  // fuel burn coupled to throttle; empty tank kills thrust
-  if (S.fuel>0) S.fuel=Math.max(0, S.fuel - Math.pow(S.throttle,1.5)*dt*0.62);
-  const thrust = (S.fuel>0 ? S.throttle*46 : 0);
+  // fuel burn coupled to throttle; empty tank kills thrust.
+  // SPACE boost: burns the boost meter (refilled by magenta
+  // boost rings) for a big thrust kick and an FOV surge.
+  const boosting = keys.Space && S.boost>0 && S.fuel>0;
+  if (boosting){ S.boost=Math.max(0,S.boost-26*dt); S.boostT=0.30; }
+  if (S.fuel>0) S.fuel=Math.max(0, S.fuel - Math.pow(S.throttle,1.5)*dt*0.62
+                                   - (boosting?dt*1.1:0));
+  const thrust = (S.fuel>0 ? S.throttle*46 + (boosting?42:0) : 0);
   const drag = 0.0062*S.speed*S.speed + 2.2;
-  S.speed = clamp(S.speed + (thrust-drag-Math.sin(S.pitch)*26)*dt, 0, 118);
+  S.speed = clamp(S.speed + (thrust-drag-Math.sin(S.pitch)*26)*dt, 0, boosting?152:118);
   const stall = S.speed < 34;
   const liftPitch = stall ? -0.30 : S.pitch;
   S.vspeed = Math.sin(liftPitch)*S.speed - (stall?7:0);
@@ -57,7 +64,7 @@ function step(dt){
   S.z += (Math.cos(S.heading)*Math.cos(S.pitch)*S.speed + wz)*dt;
   S.y += S.vspeed*dt;
   if (S.y>620) S.y=620;
-  updateParticles(dt);
+  updateParticles(dt); updateStorm(dt);
 
   // ring check with Perfect / Combo tiers
   if (S.ring<RINGS.length){
@@ -76,7 +83,10 @@ function step(dt){
         S.parts.rings+=perfect?0:base;
         if (perfect) S.parts.perfect+=base;
         S.parts.combo+=comboBonus;
-        S.popText = perfect ? "PERFECT +"+base
+        const isBoost = BOOST_RINGS.includes(S.ring-1);
+        if (isBoost) S.boost = Math.min(100, S.boost+45);
+        S.popText = isBoost ? "BOOST +45"
+                  : perfect ? "PERFECT +"+base
                   : (S.combo>1 ? "COMBO x"+S.combo+"  +"+(base+comboBonus) : "+"+base);
         S.popT=1.5; S.flash=perfect?0.55:0.3;
         ringBurst(r);

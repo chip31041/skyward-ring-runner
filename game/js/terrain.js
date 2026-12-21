@@ -1,21 +1,28 @@
 /* ---------------- camera & projection ---------------- */
 let cam={x:0,y:140,z:0}, F={x:0,y:0,z:1}, R={x:1,y:0,z:0}, U={x:0,y:1,z:0};
-let camRoll=0, focal=600;
+let camRoll=0, focal=600, smCp=null, smRoll=null;
 function setupCamera(){
   const chase = S.cam==="chase" || S.mode==="title";
-  const cp = chase ? S.pitch*0.45-0.10 : S.pitch;
+  // chase camera pitches gentler than the plane and follows
+  // on a spring, so attitude changes feel damped, not locked
+  let cpT = chase ? S.pitch*0.36-0.08 : S.pitch;
+  if (smCp==null||Math.abs(smCp-cpT)>0.6) smCp=cpT;
+  smCp+=(cpT-smCp)*(chase?0.10:0.35);
+  const cp=smCp;
   const sh=Math.sin(S.heading), ch=Math.cos(S.heading);
   F={x:sh*Math.cos(cp), y:Math.sin(cp), z:ch*Math.cos(cp)};
   R={x:ch, y:0, z:-sh};
   U={x:F.y*R.z-F.z*R.y, y:F.z*R.x-F.x*R.z, z:F.x*R.y-F.y*R.x};
   if (chase){
     cam={ x:S.x-F.x*34, y:S.y-F.y*34+11, z:S.z-F.z*34 };
-    camRoll=S.roll*0.55;
+    const rollT=S.roll*0.55;
+    if (smRoll==null||Math.abs(smRoll-rollT)>0.9) smRoll=rollT;
+    smRoll+=(rollT-smRoll)*0.10; camRoll=smRoll;
   } else {
     cam={ x:S.x+F.x*2, y:S.y+2.6, z:S.z+F.z*2 };
     camRoll=S.roll*0.92;
   }
-  focal=H*0.92;
+  focal=H*(0.92+(S.fovKick||0));
 }
 function project(x,y,z){
   const dx=x-cam.x, dy=y-cam.y, dz=z-cam.z;
@@ -34,13 +41,13 @@ function poly(pts, fill){
   ctx.closePath(); ctx.fillStyle=fill; ctx.fill();
 }
 function fogMix(rgb, dist){
-  const f=clamp((dist-420)/1750,0,0.86);
+  const f=clamp((dist-540)/1750,0,0.76);
   const e=f*f*(3-2*f);   // haze eases in, no visible onset line
   return "rgb("+Math.round(lerp(rgb[0],FOG[0],e))+","+Math.round(lerp(rgb[1],FOG[1],e))+","+
          Math.round(lerp(rgb[2],FOG[2],e))+")";
 }
 function fogRGB(rgb, dist){
-  const f=clamp((dist-420)/1750,0,0.86);
+  const f=clamp((dist-540)/1750,0,0.76);
   const e=f*f*(3-2*f);
   return [lerp(rgb[0],FOG[0],e),lerp(rgb[1],FOG[1],e),lerp(rgb[2],FOG[2],e)];
 }
@@ -52,10 +59,10 @@ function rgbStr(c){
 /* ---------------- sky, sun, ridges ---------------- */
 function drawSky(){
   const g=ctx.createLinearGradient(0,0,0,H);
-  g.addColorStop(0,"#1d2c56"); g.addColorStop(0.22,"#44548c");
-  g.addColorStop(0.44,"#96688e"); g.addColorStop(0.62,"#e88a5e");
-  g.addColorStop(0.76,"#ffc37e"); g.addColorStop(0.88,"#ffe3ae");
-  g.addColorStop(1,"#f7c489");
+  g.addColorStop(0,"#141f47"); g.addColorStop(0.20,"#31427c");
+  g.addColorStop(0.40,"#71588c"); g.addColorStop(0.58,"#c96a72");
+  g.addColorStop(0.72,"#f08a5c"); g.addColorStop(0.86,"#ffb877");
+  g.addColorStop(1,"#f2b183");
   ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
   // first stars near the zenith, twinkling, parallaxed by heading
   for(let i=0;i<130;i++){
@@ -73,7 +80,7 @@ function drawSky(){
     const sx=W/2+Math.tan(relS)*focal*0.92;
     const sy=H*0.40 - S.pitch*H*0.55;
     let glow=ctx.createRadialGradient(sx,sy,4,sx,sy,H*0.62);
-    glow.addColorStop(0,"rgba(255,196,110,0.55)");
+    glow.addColorStop(0,"rgba(255,190,104,0.48)");
     glow.addColorStop(0.35,"rgba(255,150,80,0.22)");
     glow.addColorStop(1,"rgba(255,150,80,0)");
     ctx.fillStyle=glow; ctx.fillRect(sx-H*0.62,sy-H*0.62,H*1.24,H*1.24);
@@ -87,7 +94,7 @@ function drawSky(){
     // anamorphic streak + ghost orbs toward frame centre (lens flare)
     const streak=ctx.createLinearGradient(sx-W*0.30,sy,sx+W*0.30,sy);
     streak.addColorStop(0,"rgba(255,190,110,0)");
-    streak.addColorStop(0.5,"rgba(255,224,170,0.42)");
+    streak.addColorStop(0.5,"rgba(255,224,170,0.24)");
     streak.addColorStop(1,"rgba(255,190,110,0)");
     ctx.fillStyle=streak; ctx.fillRect(sx-W*0.30,sy-2.2,W*0.60,4.4);
     for(const [f,r,col] of [[0.34,30,"rgba(255,170,120,0.10)"],
@@ -149,8 +156,9 @@ function drawSky(){
 
 /* ---------------- clouds: pre-rendered cumulus sprites ---------------- */
 function makeCloudSprite(seed){
-  const c=document.createElement("canvas"); c.width=512; c.height=256;
-  const g=c.getContext("2d");
+  const c=document.createElement("canvas"); c.width=1024; c.height=512;
+  const g=c.getContext("2d"); g.scale(2,2);   // 2x sprite: crisp at SS/DPR
+  g.imageSmoothingEnabled=true; g.imageSmoothingQuality="high";
   const puffs=[];
   const n=15;
   for(let i=0;i<n;i++){
@@ -166,23 +174,23 @@ function makeCloudSprite(seed){
     const gr=g.createRadialGradient(p.px,p.py-p.r*0.45,p.r*0.12,p.px,p.py,p.r);
     gr.addColorStop(0,"rgba(255,240,222,0.96)");
     gr.addColorStop(0.55,"rgba(238,214,205,0.88)");
-    gr.addColorStop(0.85,"rgba(158,152,182,0.55)");
-    gr.addColorStop(1,"rgba(140,140,175,0)");
+    gr.addColorStop(0.85,"rgba(92,88,148,0.78)"); // dark cloud base
+    gr.addColorStop(1,"rgba(104,98,158,0)");
     g.fillStyle=gr;
     g.beginPath(); g.ellipse(p.px,p.py,p.r*1.28,p.r*0.82,0,0,TAU); g.fill();
   }
   // flat-ish base shadow
   const bg=g.createLinearGradient(0,150,0,215);
   bg.addColorStop(0,"rgba(120,118,160,0)");
-  bg.addColorStop(1,"rgba(110,108,152,0.38)");
+  bg.addColorStop(1,"rgba(70,66,128,0.66)");
   g.fillStyle=bg;
   g.beginPath(); g.ellipse(256,182,205,34,0,0,TAU); g.fill();
   // warm sunlit crowns, offset toward the sun (right)
   for(const p of puffs){
     const gr=g.createRadialGradient(p.px+p.r*0.34,p.py-p.r*0.52,2,
                                     p.px+p.r*0.2,p.py-p.r*0.3,p.r*0.85);
-    gr.addColorStop(0,"rgba(255,252,240,0.95)");
-    gr.addColorStop(0.6,"rgba(255,226,190,0.45)");
+    gr.addColorStop(0,"rgba(255,255,248,1)"); // sharp lit crown edge
+    gr.addColorStop(0.6,"rgba(244,184,154,0.55)");
     gr.addColorStop(1,"rgba(255,214,170,0)");
     g.fillStyle=gr;
     g.beginPath(); g.ellipse(p.px+p.r*0.16,p.py-p.r*0.34,p.r*0.95,p.r*0.58,0,0,TAU); g.fill();
@@ -190,8 +198,8 @@ function makeCloudSprite(seed){
   return c;
 }
 function makeCirrusSprite(){
-  const c=document.createElement("canvas"); c.width=640; c.height=96;
-  const g=c.getContext("2d");
+  const c=document.createElement("canvas"); c.width=1280; c.height=192;
+  const g=c.getContext("2d"); g.scale(2,2);
   for(let i=0;i<26;i++){
     const y=18+hash2(i,5)*58, len=180+hash2(i,6)*380, x=hash2(i,7)*220;
     const gr=g.createLinearGradient(x,0,x+len,0);
@@ -221,7 +229,7 @@ function drawClouds(){
     if (Math.abs(rs)>1.3) continue;
     const x=W/2+Math.tan(rs)*focal*0.9, y=H*(0.10+i*0.055)+S.pitch*H*0.3;
     const w=W*0.62;
-    ctx.globalAlpha=0.42;
+    ctx.globalAlpha=0.34;
     ctx.drawImage(CIRRUS,x-w/2,y-w*0.075,w,w*0.15);
     ctx.globalAlpha=1;
   }
@@ -292,6 +300,23 @@ function groundColor(x,z,h){
   c=mix3(c,mix3([128,116,104],[170,150,132],slopeN),sstep(126,172,h));
   c=mix3(c,mix3([196,178,168],[240,226,212],clamp((h-205)/130,0,1)),sstep(188,248,h));
   c=[c[0]*jitter,c[1]*jitter,c[2]*jitter];
+  // sunset bay: deep water -> glitter path -> foam -> wet sand
+  const dSea = x - coastX(z) + (smoothNoise(x*0.006+3,z*0.006+11)-0.5)*36;
+  if (dSea > -120){
+    let sea = mix3([24,86,128],[64,150,178],clamp(dSea/420,0,1));
+    const glit = smoothNoise(x*0.045,z*0.045+S.t*0.9);
+    const spark = smoothNoise(x*0.15+4,z*0.15-S.t*1.6);
+    // molten sun-glitter lane where the light strikes the bay
+    const lane = Math.exp(-Math.pow((z-2450)/900,2));
+    if (glit>0.50) sea = mix3(sea,[255,190,105],(0.25+0.55*lane)*(glit-0.50)/0.50);
+    if (spark>0.76) sea = mix3(sea,[255,246,214],0.75);
+    const foam = Math.exp(-Math.pow(dSea-6,2)/(2*16*16));
+    sea = mix3(sea,[252,248,236],foam*0.85);
+    const sand = mix3([226,198,150],[202,176,128],smoothNoise(x*0.02,z*0.02));
+    const shore = mix3(sand, c, clamp((-dSea-34)/86,0,1));
+    c = mix3(shore, sea, clamp((dSea+26)/52,0,1));
+    if (dSea > 30) return c;
+  }
   // river: water -> wet sand -> grassy bank, all gradient, edge
   // wobbled by noise so the shoreline meanders
   const rd=Math.abs(x-riverX(z))+(smoothNoise(x*0.008+15,z*0.008+1)-0.5)*22;
@@ -300,8 +325,12 @@ function groundColor(x,z,h){
     let water=mix3([26,88,124],[88,164,178],edge);
     const glitter=smoothNoise(x*0.055,z*0.055+S.t*0.8);
     const sparkle=smoothNoise(x*0.16+9,z*0.16-S.t*1.4);
-    if (glitter>0.55) water=mix3(water,[255,196,116],0.55*(glitter-0.55)/0.45);
+    const bands=0.5+0.5*Math.sin(z*0.021+S.t*1.3);   // alternating reflection bands
+    if (glitter>0.55) water=mix3(water,[255,196,116],(0.22+0.5*bands)*(glitter-0.55)/0.45);
     if (sparkle>0.78) water=mix3(water,[255,244,210],0.7);
+    const foamEdge=Math.exp(-Math.pow(rd-40,2)/(2*7*7))*
+                   (0.35+0.65*smoothNoise(x*0.09,z*0.09+S.t*0.7));
+    water=mix3(water,[248,252,246],foamEdge*0.75);
     const sand=mix3([214,190,144],[192,170,124],smoothNoise(x*0.02,z*0.02));
     const bank=mix3(sand,[118,142,84],sstep(58,96,rd));
     c=mix3(water,bank,sstep(34,54,rd));
@@ -317,10 +346,11 @@ function vertexShade(x,z){
   let nx=-dx/(2*e), ny=1, nz=-dz/(2*e);
   const l=Math.hypot(nx,ny,nz); nx/=l; ny/=l; nz/=l;
   const d=Math.max(0,nx*SUN[0]+ny*SUN[1]+nz*SUN[2]);
-  return 0.74+0.36*d;
+  return 0.66+0.46*d;   // stronger hill shading: crests glow, lee slopes cool
 }
 function drawTerrain(){
-  const step=48, ext=1750;
+  const dl=detailLevel();
+  const step=dl>=2?36:dl===1?42:48, ext=1750;   // finer mesh at high quality
   const gx=Math.round(cam.x/step)*step, gz=Math.round(cam.z/step)*step;
   // shared vertex cache: colour, shade and haze are computed once
   // per grid vertex, so neighbouring triangles agree on the edge
@@ -333,6 +363,9 @@ function drawTerrain(){
     const p=project(x,h,z);
     if (!p){ cache.set(key,null); return null; }
     let col=groundColor(x,z,h);
+    const desat=clamp((p.z-520)/1350,0,1)*0.46; // mid desaturate, far blue-purple haze      // far ground desaturates
+    const grey=(col[0]+col[1]+col[2])/3;
+    col=mix3(col,[grey*0.90,grey*0.90,grey*1.14],desat);
     if (h>120) col=mix3(col,[255,196,140],clamp((h-120)/300,0,0.35));
     const shade=vertexShade(x,z);
     col=fogRGB([col[0]*shade,col[1]*shade,col[2]*shade],p.z);
@@ -381,8 +414,9 @@ function drawTerrain(){
   }
   for(const t of tris){
     const {a,b,c}=t;
-    if (t.d<480){ fillTri(a,b,c,2); continue; }
-    if (t.d<950){ fillTri(a,b,c,1); continue; }
+    const near2=dl>=2?620:480, near1=dl>=2?1150:950;
+    if (t.d<near2){ fillTri(a,b,c,2); continue; }
+    if (t.d<near1){ fillTri(a,b,c,1); continue; }
     ctx.beginPath();
     ctx.moveTo(a.p.x,a.p.y); ctx.lineTo(b.p.x,b.p.y); ctx.lineTo(c.p.x,c.p.y);
     ctx.closePath();
@@ -411,7 +445,33 @@ function drawTerrain(){
     ctx.strokeStyle=fill; ctx.lineWidth=1.15; ctx.stroke();
   }
   drawCloudShadows();
+  drawGroundStrips();
   drawRunway(); drawObjects();
+  drawStormWorld();
+}
+/* elongated ground-detail strips streaming under the plane:
+   hedgerow / furrow hints that sell speed at low altitude */
+function drawGroundStrips(){
+  const alt=S.y-terrainHeight(S.x,S.z);
+  if (alt>280||S.mode==="title") return;
+  const sh=Math.sin(S.heading), ch=Math.cos(S.heading);
+  ctx.lineCap="round";
+  for(let i=0;i<46;i++){
+    const along=-160+((hash2(i,131)*760+S.t*0)%760);
+    const lat=(hash2(i,132)-0.5)*560;
+    if (Math.abs(lat)<26) continue;
+    const wx=S.x+sh*along+ch*lat, wz=S.z+ch*along-sh*lat;
+    const len=46+hash2(i,133)*80;
+    const a=project(wx,terrainHeight(wx,wz)+0.7,wz);
+    const b=project(wx+sh*len,terrainHeight(wx+sh*len,wz+ch*len)+0.7,wz+ch*len);
+    if(!a||!b||a.z>900) continue;
+    const fade=clamp(1-a.z/900,0,1)*clamp(1-alt/280,0,1);
+    ctx.strokeStyle=hash2(i,134)>0.5
+      ? "rgba(255,232,190,"+(0.20*fade)+")"
+      : "rgba(40,52,40,"+(0.24*fade)+")";
+    ctx.lineWidth=clamp(a.s*2.4,1,5);
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+  }
 }
 function drawCloudShadows(){
   for(let i=0;i<8;i++){
@@ -450,7 +510,7 @@ function drawRunway(){
   groundQuad(-RUNWAY.halfW,RUNWAY.z0,-RUNWAY.halfW+1.6,RUNWAY.z1,0.6,"#e8e2d2");
   groundQuad(RUNWAY.halfW-1.6,RUNWAY.z0,RUNWAY.halfW,RUNWAY.z1,0.6,"#e8e2d2");
   for(let z=RUNWAY.z0+26;z<RUNWAY.z1-20;z+=44)
-    groundQuad(-1.1,z,1.1,z+22,0.6,"#f6ecd2");
+    groundQuad(-1.5,z,1.5,z+22,0.6,"#fff3d4"); // bold centreline anchor
   for(let i=-3;i<=3;i++)
     groundQuad(i*5.6-1.5,RUNWAY.z0+7,i*5.6+1.5,RUNWAY.z0+34,0.6,"#fff6e0");
   for(let i=-3;i<=3;i++)
@@ -473,6 +533,20 @@ function drawRunway(){
   drawBuilding(-84,120,36,12,54,[200,180,148],"#7a4a34");
   drawBuilding(-70,300,26,10,34,[226,216,196],"#96503c");
   drawBuilding(120,330,40,13,58,[174,182,188],"#6a7c8c");
+  // approach light row + PAPI: runway reads from far out
+  for(let i=1;i<=6;i++){
+    const p=project(0,1.4,RUNWAY.z0-i*46); if(!p) continue;
+    const r=clamp(p.s*0.8,1.2,5);
+    ctx.beginPath(); ctx.arc(p.x,p.y,r*3,0,TAU);
+    ctx.fillStyle="rgba(255,240,200,0.20)"; ctx.fill();
+    ctx.beginPath(); ctx.arc(p.x,p.y,r,0,TAU);
+    ctx.fillStyle="#fff6dc"; ctx.fill();
+  }
+  for(let i=0;i<4;i++){
+    const p=project(-RUNWAY.halfW-9-i*4.5,1.6,RUNWAY.z0+96); if(!p) continue;
+    ctx.beginPath(); ctx.arc(p.x,p.y,clamp(p.s*0.7,1.2,4),0,TAU);
+    ctx.fillStyle=i<2?"#ffffff":"#ff5040"; ctx.fill();
+  }
   drawWindsock();
 }
 function drawBuilding(x,z,w,h,d,wall,roof){
@@ -652,8 +726,12 @@ function drawObjects(){
     const x=gx+ix+(hash2(ix,gz+iz)-0.5)*44, z=gz+iz+(hash2(gx+ix,iz)-0.5)*44;
     if (Math.abs(x)<95 && z>-220 && z<640) continue;
     if (Math.abs(x-riverX(z))<52) continue;
+    if (x>coastX(z)-24) continue;
+    // keep the waterfall channel + pool clear of trees
+    if (Math.abs(z-WATERFALL.z)<fallHalfW(x-WATERFALL.x)+30 &&
+        x>WATERFALL.x-360 && x<WATERFALL.x+400) continue;
     const density=smoothNoise(x*0.0016+31,z*0.0016+17);
-    if (hash2(x*0.37,z*0.37) > density*1.12+0.08) continue;
+    if (hash2(x*0.37,z*0.37) > density*0.78+0.03) continue;   // ~30% fewer, less repetition
     const p=project(x,terrainHeight(x,z),z);
     if (p && p.z<1150) trees.push({x,z,p,h:13+hash2(z,x)*11,
       autumn:hash2(x*0.91,z*0.91)>0.74});
@@ -664,10 +742,11 @@ function drawObjects(){
     if (hh<3) continue;
     // long golden-hour shadow away from sun, feathered in two passes
     ctx.lineCap="round";
-    ctx.strokeStyle="rgba(40,36,60,0.10)"; ctx.lineWidth=Math.max(1,ww*0.34);
+    const shA=clamp(1.18-t.p.z/1150,0.35,1);   // contact shadow fades with depth
+    ctx.strokeStyle="rgba(40,36,60,"+(0.10*shA)+")"; ctx.lineWidth=Math.max(1,ww*0.34);
     ctx.beginPath(); ctx.moveTo(t.p.x,t.p.y);
     ctx.lineTo(t.p.x-hh*0.85,t.p.y+hh*0.16); ctx.stroke();
-    ctx.strokeStyle="rgba(40,36,60,0.16)"; ctx.lineWidth=Math.max(1,ww*0.17);
+    ctx.strokeStyle="rgba(40,36,60,"+(0.17*shA)+")"; ctx.lineWidth=Math.max(1,ww*0.17);
     ctx.beginPath(); ctx.moveTo(t.p.x,t.p.y);
     ctx.lineTo(t.p.x-hh*0.80,t.p.y+hh*0.15); ctx.stroke();
     ctx.fillStyle="rgba(70,48,32,0.9)";
@@ -703,6 +782,35 @@ function drawObjects(){
       ctx.fillStyle=fogMix([52*shade+26,122*shade+20,58*shade+12],t.p.z); ctx.fill();
     }
   }
+  // scattered rocks, varied size/facets, same sun-offset contact shadow
+  const rocks=[];
+  for(let ix=-ext;ix<ext;ix+=cell) for(let iz=-ext*0.3;iz<ext;iz+=cell){
+    const x=gx+ix+(hash2(ix+7,gz+iz)-0.5)*52, z=gz+iz+(hash2(gx+ix,iz+7)-0.5)*52;
+    if (hash2(x*0.53,z*0.53)>0.09) continue;
+    if (Math.abs(x)<95 && z>-220 && z<640) continue;
+    if (Math.abs(x-riverX(z))<44 || x>coastX(z)-16) continue;
+    const p=project(x,terrainHeight(x,z),z);
+    if (p && p.z<1050) rocks.push({x,z,p,r:2.6+Math.pow(hash2(z,x),1.6)*7.5,seed:hash2(x,z)*9});
+  }
+  rocks.sort((a,b)=>b.p.z-a.p.z);
+  for(const rk of rocks){
+    const r=clamp(rk.p.s*rk.r,1.6,30); if (r<2.2) continue;
+    const shA=clamp(1.18-rk.p.z/1050,0.35,1);
+    ctx.beginPath(); ctx.ellipse(rk.p.x-r*0.55,rk.p.y+r*0.10,r*1.05,r*0.30,0,0,TAU);
+    ctx.fillStyle="rgba(40,36,60,"+(0.20*shA)+")"; ctx.fill();
+    for(let f=0;f<4;f++){
+      const a0=f/4*TAU+rk.seed, a1=(f+1)/4*TAU+rk.seed;
+      const lit=0.52+0.55*(Math.cos(a0)*0.5+0.5);
+      ctx.beginPath();
+      ctx.moveTo(rk.p.x,rk.p.y-r*0.52);
+      ctx.lineTo(rk.p.x+Math.cos(a0)*r,rk.p.y+Math.sin(a0)*r*0.36);
+      ctx.lineTo(rk.p.x+Math.cos(a1)*r,rk.p.y+Math.sin(a1)*r*0.36);
+      ctx.closePath();
+      ctx.fillStyle=fogMix([104*lit+20,96*lit+18,88*lit+16],rk.p.z); ctx.fill();
+    }
+    ctx.beginPath(); ctx.ellipse(rk.p.x+r*0.24,rk.p.y-r*0.38,r*0.36,r*0.14,-0.4,0,TAU);
+    ctx.fillStyle="rgba(255,228,190,0.32)"; ctx.fill();
+  }
   for(const v of VILLAGES) drawVillage(v);
   for(const b of BALLOONS) drawBalloon(b);
   drawBirds();
@@ -716,6 +824,7 @@ function drawRings(){
     const centre=project(r.x,r.y,r.z);
     if(!centre || centre.z>2600) continue;
     const active = i===S.ring;
+    const isBoost = BOOST_RINGS.includes(i);
     if (active){
       // light pillar beacon to the ground
       const gy=terrainHeight(r.x,r.z);
@@ -730,6 +839,16 @@ function drawRings(){
         ctx.moveTo(centre.x-wTop,centre.y); ctx.lineTo(centre.x+wTop,centre.y);
         ctx.lineTo(gp.x+wBot,gp.y); ctx.lineTo(gp.x-wBot,gp.y);
         ctx.closePath(); ctx.fill();
+      }
+      // centre guide line aircraft -> ring centre (low alpha)
+      const ap=project(S.x,S.y,S.z);
+      if (ap){
+        ctx.save(); ctx.setLineDash([7,11]); ctx.lineDashOffset=-S.t*38;
+        ctx.strokeStyle="rgba(255,230,170,0.30)"; ctx.lineWidth=1.6;
+        ctx.beginPath(); ctx.moveTo(ap.x,ap.y); ctx.lineTo(centre.x,centre.y);
+        ctx.stroke(); ctx.restore();
+        ctx.beginPath(); ctx.arc(centre.x,centre.y,Math.max(2,centre.s*1.6),0,TAU);
+        ctx.fillStyle="rgba(255,246,220,0.55)"; ctx.fill();
       }
       // dashed guide path from aircraft to ring
       ctx.fillStyle="rgba(255,222,150,0.75)";
@@ -755,24 +874,26 @@ function drawRings(){
       ctx.closePath(); };
     // outer glow
     ctx.save();
-    ctx.shadowColor=active?"rgba(255,180,40,0.9)":"rgba(90,215,245,0.7)";
-    ctx.shadowBlur=active?26:12;
+    ctx.shadowColor=isBoost?"rgba(255,80,200,0.85)":active?"rgba(255,190,65,0.65)":"rgba(90,215,245,0.6)";
+    ctx.shadowBlur=active?18:10;
     trace(); ctx.lineWidth=lw*1.5;
-    ctx.strokeStyle=active?"rgba(255,176,32,"+(0.35*pulse)+")":"rgba(64,200,235,0.20)";
+    ctx.strokeStyle=isBoost?"rgba(255,80,200,"+(0.40*pulse)+")":active?"rgba(255,176,32,"+(0.35*pulse)+")":"rgba(64,200,235,0.20)";
     ctx.stroke();
     ctx.restore();
-    // tube body + rotating dashes + hot core highlight
+    // dark outer outline, then tube body + dashes + bright inner core
+    trace(); ctx.lineWidth=lw*1.34;
+    ctx.strokeStyle="rgba(20,24,38,0.48)"; ctx.stroke();
     trace(); ctx.lineWidth=lw;
-    ctx.strokeStyle=active?"rgba(255,190,44,"+pulse+")":"rgba(96,212,242,0.8)";
+    ctx.strokeStyle=isBoost?"rgba(255,92,214,"+pulse+")":active?"rgba(255,190,44,"+pulse+")":"rgba(96,212,242,0.8)";
     ctx.stroke();
     ctx.save();
     ctx.setLineDash([lw*2.2,lw*1.5]);
     ctx.lineDashOffset=-S.t*(active?46:16);
     trace(); ctx.lineWidth=lw*0.62;
-    ctx.strokeStyle=active?"rgba(255,232,170,"+pulse+")":"rgba(220,250,255,0.8)";
+    ctx.strokeStyle=isBoost?"rgba(255,214,248,"+pulse+")":active?"rgba(255,232,170,"+pulse+")":"rgba(220,250,255,0.8)";
     ctx.stroke();
     ctx.restore();
-    trace(); ctx.lineWidth=Math.max(1,lw*0.20);
+    trace(); ctx.lineWidth=Math.max(1.2,lw*0.27);
     ctx.strokeStyle=active?"rgba(255,252,235,"+pulse+")":"rgba(240,254,255,0.9)";
     ctx.stroke();
     if (active){
@@ -782,8 +903,8 @@ function drawRings(){
       ctx.closePath(); ctx.fill();
       ctx.font="700 "+clamp(centre.s*7,11,18)+"px 'Segoe UI',sans-serif";
       ctx.textAlign="center";
-      ctx.fillStyle="rgba(30,26,48,0.55)";
-      const label="RING "+(i+1)+" · "+Math.round(Math.hypot(r.x-S.x,r.z-S.z))+" m";
+      ctx.fillStyle="rgba(15,20,32,0.72)";
+      const label=(isBoost?"BOOST RING ":"RING ")+(i+1)+" · "+Math.round(Math.hypot(r.x-S.x,r.z-S.z))+" m";
       const tw=ctx.measureText(label).width+16;
       ctx.beginPath(); ctx.roundRect(cx-tw/2,cy+s*0.7,tw,23,7); ctx.fill();
       ctx.fillStyle="#ffe9a3"; ctx.fillText(label,cx,cy+s*0.7+16);
