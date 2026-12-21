@@ -35,17 +35,37 @@ function poly(pts, fill){
 }
 function fogMix(rgb, dist){
   const f=clamp((dist-420)/1750,0,0.86);
-  return "rgb("+Math.round(lerp(rgb[0],FOG[0],f))+","+Math.round(lerp(rgb[1],FOG[1],f))+","+
-         Math.round(lerp(rgb[2],FOG[2],f))+")";
+  const e=f*f*(3-2*f);   // haze eases in, no visible onset line
+  return "rgb("+Math.round(lerp(rgb[0],FOG[0],e))+","+Math.round(lerp(rgb[1],FOG[1],e))+","+
+         Math.round(lerp(rgb[2],FOG[2],e))+")";
+}
+function fogRGB(rgb, dist){
+  const f=clamp((dist-420)/1750,0,0.86);
+  const e=f*f*(3-2*f);
+  return [lerp(rgb[0],FOG[0],e),lerp(rgb[1],FOG[1],e),lerp(rgb[2],FOG[2],e)];
+}
+function rgbStr(c){
+  return "rgb("+Math.round(clamp(c[0],0,255))+","+Math.round(clamp(c[1],0,255))+","+
+         Math.round(clamp(c[2],0,255))+")";
 }
 
 /* ---------------- sky, sun, ridges ---------------- */
 function drawSky(){
   const g=ctx.createLinearGradient(0,0,0,H);
-  g.addColorStop(0,"#2e4a7d"); g.addColorStop(0.30,"#6d7cae");
-  g.addColorStop(0.52,"#c98d8e"); g.addColorStop(0.66,"#f2a868");
-  g.addColorStop(0.78,"#ffd9a0"); g.addColorStop(1,"#f7c489");
+  g.addColorStop(0,"#1d2c56"); g.addColorStop(0.22,"#44548c");
+  g.addColorStop(0.44,"#96688e"); g.addColorStop(0.62,"#e88a5e");
+  g.addColorStop(0.76,"#ffc37e"); g.addColorStop(0.88,"#ffe3ae");
+  g.addColorStop(1,"#f7c489");
   ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  // first stars near the zenith, twinkling, parallaxed by heading
+  for(let i=0;i<130;i++){
+    const sx=((hash2(i,41)-S.heading*0.06)%1+1)%1*W;
+    const sy=hash2(i,42)*H*0.34;
+    const tw=0.35+0.65*Math.abs(Math.sin(S.t*1.7+i*2.3));
+    ctx.fillStyle="rgba(255,246,226,"+(tw*(1-sy/(H*0.38))*0.85)+")";
+    const r=hash2(i,43)>0.92?1.9:1.1;
+    ctx.beginPath(); ctx.arc(sx,sy,r,0,TAU); ctx.fill();
+  }
   // low warm sun with layered glow, parallaxes with heading
   const rel=((SUN_BEARING-S.heading)%TAU+TAU)%TAU;
   const relS=rel>Math.PI?rel-TAU:rel;
@@ -64,6 +84,34 @@ function drawSky(){
     ctx.fillStyle=glow; ctx.fillRect(sx-H*0.16,sy-H*0.16,H*0.32,H*0.32);
     ctx.beginPath(); ctx.arc(sx,sy,H*0.026,0,TAU);
     ctx.fillStyle="#fff0d0"; ctx.fill();
+    // anamorphic streak + ghost orbs toward frame centre (lens flare)
+    const streak=ctx.createLinearGradient(sx-W*0.30,sy,sx+W*0.30,sy);
+    streak.addColorStop(0,"rgba(255,190,110,0)");
+    streak.addColorStop(0.5,"rgba(255,224,170,0.42)");
+    streak.addColorStop(1,"rgba(255,190,110,0)");
+    ctx.fillStyle=streak; ctx.fillRect(sx-W*0.30,sy-2.2,W*0.60,4.4);
+    for(const [f,r,col] of [[0.34,30,"rgba(255,170,120,0.10)"],
+                            [0.58,18,"rgba(150,205,255,0.07)"],
+                            [0.82,44,"rgba(255,205,140,0.07)"]]){
+      const gx=lerp(sx,W/2,f), gy=lerp(sy,H*0.46,f);
+      const og=ctx.createRadialGradient(gx,gy,1,gx,gy,r);
+      og.addColorStop(0,col); og.addColorStop(1,"rgba(255,190,110,0)");
+      ctx.fillStyle=og; ctx.beginPath(); ctx.arc(gx,gy,r,0,TAU); ctx.fill();
+    }
+    // soft light shafts fanning down from the sun
+    ctx.save(); ctx.translate(sx,sy);
+    for(let i=0;i<5;i++){
+      const a=0.55+i*0.24+Math.sin(S.t*0.11+i)*0.02;
+      const lg=ctx.createLinearGradient(0,0,Math.cos(a)*H*0.85,Math.sin(a)*H*0.85);
+      lg.addColorStop(0,"rgba(255,205,130,0.13)");
+      lg.addColorStop(1,"rgba(255,205,130,0)");
+      ctx.fillStyle=lg;
+      ctx.beginPath(); ctx.moveTo(0,0);
+      ctx.lineTo(Math.cos(a-0.045)*H*0.85,Math.sin(a-0.045)*H*0.85);
+      ctx.lineTo(Math.cos(a+0.045)*H*0.85,Math.sin(a+0.045)*H*0.85);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
   }
   // three hazy mountain silhouette layers
   const layers=[
@@ -71,15 +119,31 @@ function drawSky(){
     {amp:0.062,base:0.580,col:"rgba(116,102,150,0.60)",seed:4.3,par:0.55},
     {amp:0.092,base:0.615,col:"rgba(84,78,122,0.78)",seed:8.1,par:0.8}];
   for (const layer of layers){
+    const ridge=[];
     ctx.beginPath(); ctx.moveTo(-4,H);
     for(let x=-4;x<=W+8;x+=12){
       const a=S.heading*layer.par + x/W*1.6 + layer.seed;
       const hgt=(Math.sin(a*2.7)*0.5+Math.sin(a*6.1+1.4)*0.33+Math.sin(a*11.9)*0.17)*layer.amp;
       const y=H*(layer.base-Math.abs(hgt)-layer.amp*0.3)
               + S.pitch*H*0.34 + camRoll*(x-W/2)*0.55;
-      ctx.lineTo(x,y);
+      ridge.push([x,y]); ctx.lineTo(x,y);
     }
     ctx.lineTo(W+4,H); ctx.closePath(); ctx.fillStyle=layer.col; ctx.fill();
+    // snow-dusted crest catching the last light
+    ctx.strokeStyle="rgba(255,238,224,0.30)"; ctx.lineWidth=1.4; ctx.lineJoin="round";
+    ctx.beginPath();
+    ridge.forEach(([x,y],i)=> i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+    ctx.stroke();
+    ctx.fillStyle="rgba(255,246,236,0.55)";
+    for(let i=2;i<ridge.length-2;i++){
+      const [x,y]=ridge[i];
+      if (y<ridge[i-2][1]-7 && y<ridge[i+2][1]-7){
+        ctx.beginPath();
+        ctx.moveTo(x-13,y+11); ctx.lineTo(x,y-1); ctx.lineTo(x+13,y+11);
+        ctx.lineTo(x+5,y+7); ctx.lineTo(x,y+12); ctx.lineTo(x-6,y+7);
+        ctx.closePath(); ctx.fill();
+      }
+    }
   }
 }
 
@@ -157,7 +221,7 @@ function drawClouds(){
     if (Math.abs(rs)>1.3) continue;
     const x=W/2+Math.tan(rs)*focal*0.9, y=H*(0.10+i*0.055)+S.pitch*H*0.3;
     const w=W*0.62;
-    ctx.globalAlpha=0.75;
+    ctx.globalAlpha=0.42;
     ctx.drawImage(CIRRUS,x-w/2,y-w*0.075,w,w*0.15);
     ctx.globalAlpha=1;
   }
@@ -179,98 +243,173 @@ function drawClouds(){
   ctx.globalAlpha=1;
 }
 
-/* ---------------- terrain: triangle-lit, geographic zoning ---------------- */
-const FIELD_COLS=[[122,148,78],[142,158,84],[104,138,72],[196,170,96],[206,152,86],
-                  [152,168,92],[176,140,92],[112,146,88],[214,188,116],[130,152,76]];
-function groundColor(x,z,h){
-  const rd=Math.abs(x-riverX(z));
-  if (rd<40){ // river: deep teal centre, sun-glitter band on sun side
-    const edge=rd/40;
-    let c=mix3([30,96,128],[74,150,168],edge);
-    const glitter=smoothNoise(x*0.05,z*0.05+S.t*0.7);
-    if (rd>12&&rd<30&&glitter>0.62) c=mix3(c,[255,214,150],0.45);
-    return c;
-  }
-  if (rd<60) return mix3([206,182,138],[188,164,118],smoothNoise(x*0.02,z*0.02));
-  const slopeN=smoothNoise(x*0.003+51,z*0.003+23);
-  if (h>215) return mix3([196,178,168],[238,224,210],clamp((h-215)/130,0,1)); // warm peaks
-  if (h>140) return mix3([128,116,104],[168,148,130],slopeN);
-  if (h>102) return mix3([92,116,84],[122,132,92],slopeN);
-  const forest=smoothNoise(x*0.0016+31,z*0.0016+17);
-  const jitter=0.92+smoothNoise(x*0.012,z*0.012)*0.16;
-  if (forest>0.64){
-    const c=mix3([44,92,58],[66,116,66],smoothNoise(x*0.008,z*0.008));
-    return [c[0]*jitter,c[1]*jitter,c[2]*jitter];
-  }
-  // large field parcels, colour eased by noise so no checkerboard
-  const px=Math.floor(x/340), pz=Math.floor(z/340);
-  const c1=FIELD_COLS[Math.floor(hash2(px,pz)*FIELD_COLS.length)%FIELD_COLS.length];
-  const c2=FIELD_COLS[Math.floor(hash2(px+7,pz+3)*FIELD_COLS.length)%FIELD_COLS.length];
-  const blend=smoothNoise(x*0.0011+90,z*0.0011+40);
-  const c=mix3(c1,c2,blend*0.55);
-  return [c[0]*jitter,c[1]*jitter,c[2]*jitter];
+/* ---------------- terrain: vertex-colour (Gouraud) ground ----
+   Every colour zone blends into its neighbours: field parcels
+   cross-fade at noise-wobbled borders with soft hedgerow lines,
+   forest, altitude bands and the river bank are smoothstep
+   mixes, and each triangle is gradient-filled between its
+   vertex colours so no hard facet edge survives. */
+const FIELD_COLS=[[110,150,70],[132,164,76],[92,138,64],[208,172,88],[216,150,78],
+                  [146,172,84],[188,142,84],[100,150,82],[226,192,108],[118,156,68]];
+function sstep(a,b,v){ const t=clamp((v-a)/(b-a),0,1); return t*t*(3-2*t); }
+function parcelCol(px,pz){
+  return FIELD_COLS[Math.floor(hash2(px,pz)*FIELD_COLS.length)%FIELD_COLS.length];
 }
-function triShade(a,b,c){
-  // a,b,c: [x,h,z] corners; per-triangle normal vs sun
-  const ux=b[0]-a[0], uy=b[1]-a[1], uz=b[2]-a[2];
-  const vx=c[0]-a[0], vy=c[1]-a[1], vz=c[2]-a[2];
-  let nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
-  const l=Math.hypot(nx,ny,nz)||1; nx/=l; ny/=l; nz/=l;
-  if (ny<0){ nx=-nx; ny=-ny; nz=-nz; }
+function fieldColor(x,z){
+  // bilinear cross-fade between parcel colours, sharpened so each
+  // field keeps a pure heart and melts into the next at its border
+  const P=340;
+  const fx=x/P, fz=z/P;
+  const px=Math.floor(fx), pz=Math.floor(fz);
+  const wob=(smoothNoise(x*0.004+7,z*0.004+3)-0.5)*0.36;   // wobbled borders
+  const ux=sstep(0.36,0.64,fx-px+wob), uz=sstep(0.36,0.64,fz-pz-wob);
+  let c=mix3(mix3(parcelCol(px,pz),parcelCol(px+1,pz),ux),
+             mix3(parcelCol(px,pz+1),parcelCol(px+1,pz+1),ux),uz);
+  // within-field life: broad tonal drift + faint mowing bands
+  const drift=0.94+smoothNoise(x*0.0035+21,z*0.0035+13)*0.12;
+  const ang=hash2(px,pz)*Math.PI;
+  const band=1+Math.sin((x*Math.cos(ang)+z*Math.sin(ang))*0.055)*0.028;
+  c=[c[0]*drift*band,c[1]*drift*band,c[2]*drift*band];
+  // soft hedgerow: a deep-green breath along the parcel border
+  const dbx=Math.min(fx-px,1-(fx-px))*P, dbz=Math.min(fz-pz,1-(fz-pz))*P;
+  const db=Math.min(dbx,dbz)+(smoothNoise(x*0.01+4,z*0.01+8)-0.5)*26;
+  const hedge=Math.exp(-(db*db)/(2*17*17))*0.50;
+  return mix3(c,[52,86,52],hedge);
+}
+function groundColor(x,z,h){
+  const slopeN=smoothNoise(x*0.003+51,z*0.003+23);
+  const jitter=0.97+smoothNoise(x*0.004,z*0.004)*0.06;
+  // lowland: fields melting into forest by a soft density front
+  let c=fieldColor(x,z);
+  const forest=smoothNoise(x*0.0016+31,z*0.0016+17);
+  const fMix=sstep(0.56,0.74,forest+(smoothNoise(x*0.01+2,z*0.01+6)-0.5)*0.08);
+  if (fMix>0){
+    const fc=mix3([44,92,58],[72,120,68],smoothNoise(x*0.008,z*0.008));
+    c=mix3(c,fc,fMix);
+  }
+  // altitude bands cross-fade instead of stepping
+  c=mix3(c,mix3([92,116,84],[124,134,92],slopeN),sstep(88,128,h));
+  c=mix3(c,mix3([128,116,104],[170,150,132],slopeN),sstep(126,172,h));
+  c=mix3(c,mix3([196,178,168],[240,226,212],clamp((h-205)/130,0,1)),sstep(188,248,h));
+  c=[c[0]*jitter,c[1]*jitter,c[2]*jitter];
+  // river: water -> wet sand -> grassy bank, all gradient, edge
+  // wobbled by noise so the shoreline meanders
+  const rd=Math.abs(x-riverX(z))+(smoothNoise(x*0.008+15,z*0.008+1)-0.5)*22;
+  if (rd<96){
+    const edge=clamp(rd/46,0,1);
+    let water=mix3([26,88,124],[88,164,178],edge);
+    const glitter=smoothNoise(x*0.055,z*0.055+S.t*0.8);
+    const sparkle=smoothNoise(x*0.16+9,z*0.16-S.t*1.4);
+    if (glitter>0.55) water=mix3(water,[255,196,116],0.55*(glitter-0.55)/0.45);
+    if (sparkle>0.78) water=mix3(water,[255,244,210],0.7);
+    const sand=mix3([214,190,144],[192,170,124],smoothNoise(x*0.02,z*0.02));
+    const bank=mix3(sand,[118,142,84],sstep(58,96,rd));
+    c=mix3(water,bank,sstep(34,54,rd));
+  }
+  return c;
+}
+function vertexShade(x,z){
+  // smooth normal from the height field: lighting flows across
+  // the mesh instead of snapping per triangle
+  const e=30;
+  const dx=terrainHeight(x+e,z)-terrainHeight(x-e,z);
+  const dz=terrainHeight(x,z+e)-terrainHeight(x,z-e);
+  let nx=-dx/(2*e), ny=1, nz=-dz/(2*e);
+  const l=Math.hypot(nx,ny,nz); nx/=l; ny/=l; nz/=l;
   const d=Math.max(0,nx*SUN[0]+ny*SUN[1]+nz*SUN[2]);
-  return 0.58+0.62*d;
+  return 0.74+0.36*d;
 }
 function drawTerrain(){
-  const step=56, ext=1750;
+  const step=48, ext=1750;
   const gx=Math.round(cam.x/step)*step, gz=Math.round(cam.z/step)*step;
+  // shared vertex cache: colour, shade and haze are computed once
+  // per grid vertex, so neighbouring triangles agree on the edge
+  const cache=new Map();
+  function vertex(x,z){
+    const key=x+","+z;
+    let v=cache.get(key);
+    if (v) return v;
+    const h=terrainHeight(x,z);
+    const p=project(x,h,z);
+    if (!p){ cache.set(key,null); return null; }
+    let col=groundColor(x,z,h);
+    if (h>120) col=mix3(col,[255,196,140],clamp((h-120)/300,0,0.35));
+    const shade=vertexShade(x,z);
+    col=fogRGB([col[0]*shade,col[1]*shade,col[2]*shade],p.z);
+    v={p,col};
+    cache.set(key,v);
+    return v;
+  }
   const tris=[];
   for(let ix=-ext;ix<ext;ix+=step){
     for(let iz=-ext*0.35;iz<ext;iz+=step){
       const x=gx+ix, z=gz+iz;
       const dx=x-cam.x, dz=z-cam.z;
       if (dx*dx+dz*dz>ext*ext) continue;
-      const cs=[[x,z],[x+step,z],[x+step,z+step],[x,z+step]];
-      const hs=cs.map(([cx,cz])=>terrainHeight(cx,cz));
-      const pts=[]; let ok=true;
-      for(let i=0;i<4;i++){
-        const p=project(cs[i][0],hs[i],cs[i][1]);
-        if(!p){ ok=false; break; }
-        pts.push(p);
-      }
-      if(!ok) continue;
-      // alternate diagonal by hash so the mesh reads organic
+      const vs=[vertex(x,z),vertex(x+step,z),vertex(x+step,z+step),vertex(x,z+step)];
+      if (vs.some(v=>!v)) continue;
       const flip=hash2(x/step,z/step)>0.5;
       const idx=flip?[[0,1,3],[1,2,3]]:[[0,1,2],[0,2,3]];
       for(const [ia,ib,ic] of idx){
-        const mx=(cs[ia][0]+cs[ib][0]+cs[ic][0])/3;
-        const mz=(cs[ia][1]+cs[ib][1]+cs[ic][1])/3;
-        const mh=(hs[ia]+hs[ib]+hs[ic])/3;
-        const d=(pts[ia].z+pts[ib].z+pts[ic].z)/3;
-        let col=groundColor(mx,mz,mh);
-        let shade=triShade([cs[ia][0],hs[ia],cs[ia][1]],
-                           [cs[ib][0],hs[ib],cs[ib][1]],
-                           [cs[ic][0],hs[ic],cs[ic][1]]);
-        // field furrows, fading with distance
-        if (mh<102 && Math.abs(mx-riverX(mz))>62 && d<820){
-          const parcel=hash2(Math.floor(mx/340),Math.floor(mz/340));
-          const ang=parcel*Math.PI;
-          const fur=Math.sin((mx*Math.cos(ang)+mz*Math.sin(ang))*0.42);
-          shade*=1+fur*0.045*(1-d/820);
-        }
-        // warm sun-kiss on high ground
-        if (mh>120) col=mix3(col,[255,196,140],clamp((mh-120)/300,0,0.35));
-        tris.push({pts:[pts[ia],pts[ib],pts[ic]],d,
-          fill:fogMix([clamp(col[0]*shade,0,255),clamp(col[1]*shade,0,255),
-                       clamp(col[2]*shade,0,255)],d)});
+        const d=(vs[ia].p.z+vs[ib].p.z+vs[ic].p.z)/3;
+        tris.push({a:vs[ia],b:vs[ib],c:vs[ic],d});
       }
     }
   }
   tris.sort((a,b)=>b.d-a.d);
-  for(const t of tris){ poly(t.pts,t.fill);
-    ctx.strokeStyle=t.fill; ctx.lineWidth=1.1;
-    ctx.beginPath(); ctx.moveTo(t.pts[0].x,t.pts[0].y);
-    ctx.lineTo(t.pts[1].x,t.pts[1].y); ctx.lineTo(t.pts[2].x,t.pts[2].y);
-    ctx.closePath(); ctx.stroke(); }
+  // Near triangles are subdivided with barycentric colour
+  // interpolation (exact Gouraud); far ones take a gradient fill.
+  function midV(u,v){
+    return {p:{x:(u.p.x+v.p.x)/2,y:(u.p.y+v.p.y)/2},
+            col:[(u.col[0]+v.col[0])/2,(u.col[1]+v.col[1])/2,(u.col[2]+v.col[2])/2]};
+  }
+  function fillTri(a,b,c,depth){
+    if (depth>0){
+      const ab=midV(a,b), bc=midV(b,c), ca=midV(c,a);
+      fillTri(a,ab,ca,depth-1); fillTri(ab,b,bc,depth-1);
+      fillTri(ca,bc,c,depth-1); fillTri(ab,bc,ca,depth-1);
+      return;
+    }
+    ctx.beginPath();
+    ctx.moveTo(a.p.x,a.p.y); ctx.lineTo(b.p.x,b.p.y); ctx.lineTo(c.p.x,c.p.y);
+    ctx.closePath();
+    const fill=rgbStr([(a.col[0]+b.col[0]+c.col[0])/3,
+                       (a.col[1]+b.col[1]+c.col[1])/3,
+                       (a.col[2]+b.col[2]+c.col[2])/3]);
+    ctx.fillStyle=fill; ctx.fill();
+    ctx.strokeStyle=fill; ctx.lineWidth=1.15; ctx.stroke();
+  }
+  for(const t of tris){
+    const {a,b,c}=t;
+    if (t.d<480){ fillTri(a,b,c,2); continue; }
+    if (t.d<950){ fillTri(a,b,c,1); continue; }
+    ctx.beginPath();
+    ctx.moveTo(a.p.x,a.p.y); ctx.lineTo(b.p.x,b.p.y); ctx.lineTo(c.p.x,c.p.y);
+    ctx.closePath();
+    const spread=Math.max(
+      Math.abs(a.col[0]-b.col[0]),Math.abs(a.col[1]-b.col[1]),
+      Math.abs(b.col[0]-c.col[0]),Math.abs(b.col[1]-c.col[1]),
+      Math.abs(a.col[0]-c.col[0]),Math.abs(a.col[1]-c.col[1]));
+    let fill;
+    if (spread<5){
+      fill=rgbStr([(a.col[0]+b.col[0]+c.col[0])/3,
+                   (a.col[1]+b.col[1]+c.col[1])/3,
+                   (a.col[2]+b.col[2]+c.col[2])/3]);
+    } else {
+      const mx=(b.p.x+c.p.x)/2, my=(b.p.y+c.p.y)/2;
+      const g=ctx.createLinearGradient(a.p.x,a.p.y,mx,my);
+      g.addColorStop(0,rgbStr(a.col));
+      g.addColorStop(0.5,rgbStr([(a.col[0]+b.col[0]+c.col[0])/3,
+                                 (a.col[1]+b.col[1]+c.col[1])/3,
+                                 (a.col[2]+b.col[2]+c.col[2])/3]));
+      g.addColorStop(1,rgbStr([(b.col[0]+c.col[0])/2,
+                               (b.col[1]+c.col[1])/2,
+                               (b.col[2]+c.col[2])/2]));
+      fill=g;
+    }
+    ctx.fillStyle=fill; ctx.fill();
+    ctx.strokeStyle=fill; ctx.lineWidth=1.15; ctx.stroke();
+  }
   drawCloudShadows();
   drawRunway(); drawObjects();
 }
@@ -281,10 +420,11 @@ function drawCloudShadows(){
     if (z<S.z-900) z+=4200;
     const p=project(x,terrainHeight(x,z)+1.2,z);
     if(!p||p.z>1900) continue;
-    const r=clamp(p.s*230,20,420);
-    const g=ctx.createRadialGradient(p.x,p.y,r*0.1,p.x,p.y,r);
-    g.addColorStop(0,"rgba(38,34,66,0.20)");
-    g.addColorStop(0.7,"rgba(38,34,66,0.10)");
+    const r=clamp(p.s*260,20,460);
+    const g=ctx.createRadialGradient(p.x,p.y,r*0.05,p.x,p.y,r);
+    g.addColorStop(0,"rgba(38,34,66,0.16)");
+    g.addColorStop(0.55,"rgba(38,34,66,0.09)");
+    g.addColorStop(0.85,"rgba(38,34,66,0.03)");
     g.addColorStop(1,"rgba(38,34,66,0)");
     ctx.save(); ctx.translate(p.x,p.y); ctx.scale(1,0.36); ctx.translate(-p.x,-p.y);
     ctx.fillStyle=g; ctx.beginPath(); ctx.arc(p.x,p.y,r,0,TAU); ctx.fill();
@@ -302,6 +442,9 @@ function groundQuad(x0,z0,x1,z1,yOff,col){
 function drawRunway(){
   const d=Math.hypot(cam.x,cam.z-200);
   if (d>2400) return;
+  // apron melts into the grass in stacked translucent fringes
+  groundQuad(-RUNWAY.halfW-26,RUNWAY.z0-34,RUNWAY.halfW+26,RUNWAY.z1+34,0.18,"rgba(109,122,94,0.35)");
+  groundQuad(-RUNWAY.halfW-15,RUNWAY.z0-22,RUNWAY.halfW+15,RUNWAY.z1+22,0.22,"rgba(109,122,94,0.55)");
   groundQuad(-RUNWAY.halfW-7,RUNWAY.z0-14,RUNWAY.halfW+7,RUNWAY.z1+14,0.25,"#6d7a5e");
   groundQuad(-RUNWAY.halfW,RUNWAY.z0,RUNWAY.halfW,RUNWAY.z1,0.45,"#3a3f47");
   groundQuad(-RUNWAY.halfW,RUNWAY.z0,-RUNWAY.halfW+1.6,RUNWAY.z1,0.6,"#e8e2d2");
@@ -380,6 +523,127 @@ function drawWindsock(){
     ctx.lineTo(pts[i+1].p.x,pts[i+1].p.y); ctx.stroke();
   }
 }
+/* Riverside village: cottage clusters with lit windows and a
+   church spire, strung along the river bend. */
+const VILLAGES=[{z:1180,side:-1},{z:2380,side:1},{z:3560,side:-1},{z:4620,side:1}];
+function drawVillage(v){
+  const cx=riverX(v.z)+v.side*105;
+  if (Math.hypot(cx-cam.x,v.z-cam.z)>1900) return;
+  for(let i=0;i<14;i++){
+    const hx=cx+(hash2(i,v.z)-0.5)*230, hz=v.z+(hash2(v.z,i)-0.5)*300;
+    if (Math.abs(hx-riverX(hz))<58) continue;
+    const w=17+hash2(i,7)*15, h=10+hash2(i,8)*8, d=15+hash2(i,9)*12;
+    const walls=[[238,224,198],[226,204,172],[240,232,214],[222,190,158]][i%4];
+    const roofs=["#8a4438","#6e4a3a","#96503c","#5f6a72"][i%4];
+    drawBuilding(hx,hz,w,h,d,walls,roofs);
+    // chimney smoke curling into the dusk
+    if (i%4===0){
+      const gy=terrainHeight(hx,hz)+h;
+      for(let k=0;k<4;k++){
+        const p=project(hx+Math.sin(S.t*0.9+k*1.4+i)*2.2+k*2.6,
+                        gy+4+k*5.2, hz+k*1.8);
+        if(!p) continue;
+        ctx.beginPath(); ctx.arc(p.x,p.y,clamp(p.s*(2.4+k*1.7),1.5,13),0,TAU);
+        ctx.fillStyle="rgba(238,228,222,"+(0.30-k*0.06)+")"; ctx.fill();
+      }
+    }
+  }
+  // church: tall nave + spire + glowing rose window
+  const gx=cx+v.side*36, gz=v.z+24, gy=terrainHeight(gx,gz);
+  drawBuilding(gx,gz,24,26,42,[242,234,218],"#7a4034");
+  const spireBase=project(gx,gy+26,gz-12), spireTip=project(gx,gy+58,gz-12);
+  const spireL=project(gx-9,gy+26,gz-12), spireR=project(gx+9,gy+26,gz-12);
+  if (spireBase&&spireTip&&spireL&&spireR){
+    poly([spireL,spireR,spireTip],"#4c5468");
+    ctx.strokeStyle="rgba(255,220,170,0.8)"; ctx.lineWidth=1.6;
+    ctx.beginPath(); ctx.moveTo(spireTip.x,spireTip.y-7);
+    ctx.lineTo(spireTip.x,spireTip.y+2);
+    ctx.moveTo(spireTip.x-4,spireTip.y-4); ctx.lineTo(spireTip.x+4,spireTip.y-4);
+    ctx.stroke();
+  }
+  const rose=project(gx,gy+17,gz-21.4);
+  if (rose){
+    const rr=clamp(rose.s*3.4,2,11);
+    const rg=ctx.createRadialGradient(rose.x,rose.y,0.5,rose.x,rose.y,rr*2.6);
+    rg.addColorStop(0,"rgba(255,214,140,0.95)");
+    rg.addColorStop(1,"rgba(255,180,90,0)");
+    ctx.fillStyle=rg; ctx.beginPath(); ctx.arc(rose.x,rose.y,rr*2.6,0,TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(rose.x,rose.y,rr,0,TAU);
+    ctx.fillStyle="#ffd98a"; ctx.fill();
+  }
+}
+/* Hot-air balloons drifting on the evening wind. */
+const BALLOONS=[
+  {x:-980,y:360,z:2250,cols:["#c62b32","#f6e8cc","#e8a83e"],ph:0},
+  {x:640,y:400,z:2950,cols:["#2e6a8e","#f2e4c8","#59b8a6"],ph:2.1},
+  {x:-760,y:370,z:4200,cols:["#7a4a8e","#f6e8cc","#e06a8e"],ph:4.4}];
+function balloonPos(b){
+  return { x:b.x+Math.sin(S.t*0.03+b.ph)*60-S.windSpd*S.t*0.35%400,
+           y:b.y+Math.sin(S.t*0.16+b.ph)*9, z:b.z };
+}
+function drawBalloon(b){
+  const pos=balloonPos(b);
+  const p=project(pos.x,pos.y,pos.z);
+  if(!p||p.z>2800) return;
+  const r=clamp(p.s*30,4,120);
+  if (r<7) return;
+  // envelope: vertical gores, sunlit on the right
+  for(let i=0;i<8;i++){
+    const f0=i/8, f1=(i+1)/8;
+    const x0=Math.sin((f0-0.5)*Math.PI)*r, x1=Math.sin((f1-0.5)*Math.PI)*r;
+    const shade=0.55+0.6*f0;
+    ctx.fillStyle=b.cols[i%3];
+    ctx.globalAlpha=clamp(shade,0.4,1);
+    ctx.beginPath();
+    ctx.moveTo(p.x+x0,p.y-r*1.02);
+    ctx.quadraticCurveTo(p.x+x0*1.18,p.y-r*0.1,p.x+x0*0.34,p.y+r*0.78);
+    ctx.lineTo(p.x+x1*0.34,p.y+r*0.78);
+    ctx.quadraticCurveTo(p.x+x1*1.18,p.y-r*0.1,p.x+x1,p.y-r*1.02);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.globalAlpha=1;
+  ctx.strokeStyle="rgba(90,60,40,0.35)"; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.ellipse(p.x,p.y,r,r*1.04,0,0,TAU); ctx.stroke();
+  // burner flame + basket + rigging
+  const by=p.y+r*1.12;
+  ctx.strokeStyle="rgba(60,44,32,0.85)"; ctx.lineWidth=Math.max(1,r*0.03);
+  for(const sx of [-0.30,-0.10,0.10,0.30]){
+    ctx.beginPath(); ctx.moveTo(p.x+sx*r,p.y+r*0.72);
+    ctx.lineTo(p.x+sx*r*0.55,by); ctx.stroke();
+  }
+  const flick=0.75+0.25*Math.sin(S.t*23+b.ph*7);
+  const fg=ctx.createRadialGradient(p.x,by-r*0.10,0.5,p.x,by-r*0.10,r*0.30*flick);
+  fg.addColorStop(0,"rgba(255,240,190,0.95)");
+  fg.addColorStop(0.5,"rgba(255,160,60,0.55)");
+  fg.addColorStop(1,"rgba(255,140,50,0)");
+  ctx.fillStyle=fg;
+  ctx.beginPath(); ctx.arc(p.x,by-r*0.10,r*0.30*flick,0,TAU); ctx.fill();
+  ctx.fillStyle="#7a5230";
+  ctx.beginPath(); ctx.roundRect(p.x-r*0.20,by,r*0.40,r*0.30,r*0.05); ctx.fill();
+  ctx.fillStyle="rgba(255,220,170,0.5)";
+  ctx.fillRect(p.x-r*0.20,by+r*0.07,r*0.40,r*0.045);
+}
+/* A skein of geese crossing the valley, wings beating. */
+function drawBirds(){
+  const cx=((S.t*26)%2600)-1300+S.x*0.6;
+  const cz=S.z+720+Math.sin(S.t*0.07)*180;
+  const cy=255+Math.sin(S.t*0.21)*22;
+  ctx.strokeStyle="rgba(38,34,54,0.88)"; ctx.lineCap="round";
+  for(let i=0;i<11;i++){
+    const row=Math.ceil(i/2), side=i===0?0:(i%2?1:-1);
+    const bx=cx-side*row*26, bz=cz-row*30, by=cy+row*3.2;
+    const p=project(bx,by,bz);
+    if(!p||p.z>2200) continue;
+    const w=clamp(p.s*7.5,2.5,17);
+    const flap=Math.sin(S.t*7.5+i*1.15)*0.62;
+    ctx.lineWidth=clamp(p.s*1.15,1,3);
+    ctx.beginPath();
+    ctx.moveTo(p.x-w,p.y+flap*w*0.55);
+    ctx.quadraticCurveTo(p.x-w*0.4,p.y-w*0.18,p.x,p.y);
+    ctx.quadraticCurveTo(p.x+w*0.4,p.y-w*0.18,p.x+w,p.y+flap*w*0.55);
+    ctx.stroke();
+  }
+}
 function drawObjects(){
   const trees=[];
   const cell=64, ext=1050;
@@ -389,20 +653,42 @@ function drawObjects(){
     if (Math.abs(x)<95 && z>-220 && z<640) continue;
     if (Math.abs(x-riverX(z))<52) continue;
     const density=smoothNoise(x*0.0016+31,z*0.0016+17);
-    if (hash2(x*0.37,z*0.37) > density*0.95) continue;
+    if (hash2(x*0.37,z*0.37) > density*1.12+0.08) continue;
     const p=project(x,terrainHeight(x,z),z);
-    if (p && p.z<1150) trees.push({x,z,p,h:13+hash2(z,x)*11});
+    if (p && p.z<1150) trees.push({x,z,p,h:13+hash2(z,x)*11,
+      autumn:hash2(x*0.91,z*0.91)>0.74});
   }
   trees.sort((a,b)=>b.p.z-a.p.z);
   for(const t of trees){
     const s=t.p.s, hh=t.h*s, ww=hh*0.34;
     if (hh<3) continue;
-    // long golden-hour shadow away from sun
-    ctx.strokeStyle="rgba(40,36,60,0.28)"; ctx.lineWidth=Math.max(1,ww*0.16);
+    // long golden-hour shadow away from sun, feathered in two passes
+    ctx.lineCap="round";
+    ctx.strokeStyle="rgba(40,36,60,0.10)"; ctx.lineWidth=Math.max(1,ww*0.34);
     ctx.beginPath(); ctx.moveTo(t.p.x,t.p.y);
     ctx.lineTo(t.p.x-hh*0.85,t.p.y+hh*0.16); ctx.stroke();
+    ctx.strokeStyle="rgba(40,36,60,0.16)"; ctx.lineWidth=Math.max(1,ww*0.17);
+    ctx.beginPath(); ctx.moveTo(t.p.x,t.p.y);
+    ctx.lineTo(t.p.x-hh*0.80,t.p.y+hh*0.15); ctx.stroke();
     ctx.fillStyle="rgba(70,48,32,0.9)";
     ctx.fillRect(t.p.x-ww*0.07,t.p.y-hh*0.16,ww*0.14,hh*0.16);
+    if (t.autumn){
+      // round autumn canopy: amber/russet blobs, lit on the sun side
+      const cols=[[176,84,40],[206,120,44],[158,62,44],[222,152,62]];
+      const base=cols[Math.floor(hash2(t.x,t.z)*4)%4];
+      for(let i=0;i<5;i++){
+        const a=i/5*TAU+hash2(t.z,i)*0.8;
+        const bx=t.p.x+Math.cos(a)*ww*0.30, by=t.p.y-hh*(0.52+Math.sin(a)*0.20);
+        const br=ww*(0.34+hash2(i,t.x)*0.16);
+        const lit=0.72+0.45*(Math.cos(a)*0.5+0.5);
+        ctx.beginPath(); ctx.arc(bx,by,br,0,TAU);
+        ctx.fillStyle=fogMix([base[0]*lit,base[1]*lit,base[2]*lit],t.p.z);
+        ctx.fill();
+      }
+      ctx.beginPath(); ctx.arc(t.p.x+ww*0.14,t.p.y-hh*0.66,ww*0.30,0,TAU);
+      ctx.fillStyle=fogMix([238,176,84],t.p.z); ctx.fill();
+      continue;
+    }
     for(let i=0;i<3;i++){
       const w=ww*(1-i*0.26), yBase=t.p.y-hh*(0.10+i*0.27), yTop=yBase-hh*0.42;
       const shade=0.66+i*0.18;
@@ -417,6 +703,9 @@ function drawObjects(){
       ctx.fillStyle=fogMix([52*shade+26,122*shade+20,58*shade+12],t.p.z); ctx.fill();
     }
   }
+  for(const v of VILLAGES) drawVillage(v);
+  for(const b of BALLOONS) drawBalloon(b);
+  drawBirds();
   drawRings();
 }
 function drawRings(){
@@ -494,7 +783,7 @@ function drawRings(){
       ctx.font="700 "+clamp(centre.s*7,11,18)+"px 'Segoe UI',sans-serif";
       ctx.textAlign="center";
       ctx.fillStyle="rgba(30,26,48,0.55)";
-      const label=Math.round(Math.hypot(r.x-S.x,r.z-S.z))+" m";
+      const label="RING "+(i+1)+" · "+Math.round(Math.hypot(r.x-S.x,r.z-S.z))+" m";
       const tw=ctx.measureText(label).width+16;
       ctx.beginPath(); ctx.roundRect(cx-tw/2,cy+s*0.7,tw,23,7); ctx.fill();
       ctx.fillStyle="#ffe9a3"; ctx.fillText(label,cx,cy+s*0.7+16);

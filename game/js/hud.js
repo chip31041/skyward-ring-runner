@@ -54,6 +54,14 @@ function drawHUD(){
     ctx.fillText(feet.toLocaleString("en-US"),W-62,H*0.315+48);
     ctx.fillStyle="#f2cfa4"; ctx.font="700 11px 'Segoe UI',sans-serif";
     ctx.fillText("feet",W-62,H*0.315+65);
+    // vertical-speed ribbon under altitude
+    const vsFpm=Math.round(S.vspeed*196.85);
+    hudBox(W-108,H*0.315+82,92,42);
+    ctx.fillStyle=vsFpm<-600?"#ff8a7a":"#bfe8c8";
+    ctx.font="800 15px 'Segoe UI',sans-serif";
+    ctx.fillText((vsFpm>=0?"▲ +":"▼ ")+vsFpm,W-62,H*0.315+103);
+    ctx.fillStyle="#f2cfa4"; ctx.font="700 9.5px 'Segoe UI',sans-serif";
+    ctx.fillText("VS FT/MIN",W-62,H*0.315+118);
     // throttle + fuel bars
     const bx=16, by=H-104;
     hudBox(bx,by,148,58);
@@ -73,14 +81,22 @@ function drawHUD(){
     ctx.beginPath(); ctx.roundRect(bx+66,by+37,71*S.fuel/100,7,3.5); ctx.fill();
     ctx.textAlign="center";
   }
-  // score / rings
-  hudBox(16,14,204,56);
+  // score / rings / multiplier / next-ring distance
+  hudBox(16,14,232,56);
   ctx.textAlign="left";
   ctx.fillStyle="#ffd98a"; ctx.font="800 19px 'Segoe UI',sans-serif";
   ctx.fillText("SCORE "+S.score,29,39);
+  const mult=scoreMultiplier();
+  if (mult>1){
+    const sw=ctx.measureText("SCORE "+S.score).width;
+    ctx.fillStyle="#ff9a3e"; ctx.font="900 15px 'Segoe UI',sans-serif";
+    ctx.fillText("x"+mult,29+sw+10,39);
+  }
   ctx.fillStyle="#ffeeda"; ctx.font="700 13.5px 'Segoe UI',sans-serif";
+  const next=S.ring<RINGS.length?RINGS[S.ring]:null;
   ctx.fillText("Rings "+S.ring+" / "+RINGS.length+
-    (S.combo>1?"   ·   COMBO x"+S.combo:""),29,60);
+    (next?"   ·   NEXT "+Math.round(Math.hypot(next.x-S.x,next.z-S.z))+" m"
+         :"   ·   LAND AT RUNWAY"),29,60);
   // clock + wind
   const urgent=S.timeLeft<20;
   hudBox(W-156,14,140,56);
@@ -90,7 +106,7 @@ function drawHUD(){
   ctx.fillText(Math.floor(tl/60)+":"+String(Math.floor(tl%60)).padStart(2,"0"),W-86,41);
   ctx.fillStyle="#f2cfa4"; ctx.font="700 10.5px 'Segoe UI',sans-serif";
   const windFrom=Math.round(((S.windDir*180/Math.PI)%360+360)%360);
-  ctx.fillText("TIME · WIND "+String(windFrom).padStart(3,"0")+"° "+Math.round(S.windSpd)+"kt",W-86,60);
+  ctx.fillText("DUSK "+duskClock(S.elapsed)+" · WIND "+String(windFrom).padStart(3,"0")+"° "+Math.round(S.windSpd)+"kt",W-86,60);
   drawMinimap();
   // small translucent toast
   if (S.msgT>0 && S.msg){

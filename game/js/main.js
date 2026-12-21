@@ -60,18 +60,29 @@ function seedTrails(n){
     }
   }
 }
+function seedExhaust(n){
+  const rx=Math.cos(S.heading), rz=-Math.sin(S.heading);
+  for(let i=0;i<n;i++){
+    const back=14+i*11;
+    spawnParticle({ x:S.x-Math.sin(S.heading)*back+rx*4.5,
+      y:S.y-2.6-i*0.55, z:S.z-Math.cos(S.heading)*back+rz*4.5,
+      maxLife:2, size:1.5+i*0.14, col:"205,188,176" });
+    particles[particles.length-1].life=i/n*0.9;
+  }
+}
 function setScene(name){
   resetFlight(); S.mode="flying";
   document.getElementById("overlay").classList.add("hidden");
   if (name==="chase"){
-    S.cam="chase"; S.x=-52; S.y=142; S.z=600; S.heading=0.07;
-    S.pitch=0.02; S.roll=0.30; S.speed=70; S.throttle=0.78; S.fuel=86;
-    S.score=400; S.ring=0; S.combo=1; S.msg="Fly through the golden ring!"; S.msgT=9;
-    seedTrails(16);
+    S.cam="chase"; S.x=-66; S.y=146; S.z=590; S.heading=0.15;
+    S.pitch=0.02; S.roll=0.34; S.speed=72; S.throttle=0.80; S.fuel=86;
+    S.score=400; S.ring=0; S.combo=1; S.elapsed=54;
+    S.msg="Fly through the golden ring!"; S.msgT=9;
+    seedTrails(16); seedExhaust(9);
   } else if (name==="cockpit"){
     S.cam="cockpit"; S.x=118; S.y=160; S.z=1110; S.heading=0.17;
     S.pitch=0.05; S.roll=-0.13; S.speed=72; S.throttle=0.82; S.fuel=78;
-    S.score=900; S.ring=1; S.combo=2;
+    S.score=900; S.ring=1; S.combo=2; S.elapsed=132;
     S.msg="Ring 1/8  ·  +9s"; S.msgT=9;
     S.popText="COMBO x2  +300"; S.popT=1.25;
     ringBurst(RINGS[0]);
@@ -79,16 +90,16 @@ function setScene(name){
   } else if (name==="runway"){
     S.cam="chase"; S.x=8; S.y=58; S.z=-520; S.heading=0.01;
     S.pitch=-0.045; S.roll=0.06; S.speed=54; S.throttle=0.36; S.fuel=41;
-    S.score=2650; S.ring=RINGS.length; S.combo=4;
+    S.score=2650; S.ring=RINGS.length; S.combo=4; S.elapsed=486;
     S.msg="All rings! Bring her home to the runway."; S.msgT=9;
-    seedTrails(10);
+    seedTrails(10); seedExhaust(6);
   } else if (name==="vista"){
     S.cam="chase"; S.x=-438; S.y=288; S.z=1540; S.heading=0.32;
     S.pitch=0.01; S.roll=0.44; S.speed=84; S.throttle=0.88; S.fuel=69;
-    S.score=1400; S.ring=2; S.combo=3;
+    S.score=1400; S.ring=2; S.combo=3; S.elapsed=264;
     S.msg="Ring 2/8  ·  +9s"; S.msgT=9;
     S.popText="PERFECT +400"; S.popT=1.3;
-    seedTrails(18);
+    seedTrails(18); seedExhaust(10);
   }
   S.t=3.7;
 }
@@ -140,6 +151,14 @@ if (params.get("test")){
   S.x=1500; S.y=terrainHeight(1500,1500)+6; S.z=1500; S.heading=0; S.pitch=-0.4; S.speed=70;
   for(let i=0;i<240 && S.mode==="flying";i++) step(1/60);
   ok("terrain crash ends game", S.mode==="over");
+  // dusk clock advances with elapsed time, multiplier follows combo
+  ok("dusk clock", duskClock(0)==="18:38" && duskClock(360)==="19:38");
+  S.combo=3; ok("score multiplier", scoreMultiplier()===3);
+  S.combo=0; ok("multiplier floor", scoreMultiplier()===1);
+  // ambient life positions stay finite and airborne
+  const bp=balloonPos(BALLOONS[0]);
+  ok("balloon drifts", isFinite(bp.x)&&bp.y>250&&bp.y<460);
+  ok("villages on river", VILLAGES.every(v=>Math.abs(riverX(v.z))<900));
   const el=document.createElement("pre"); el.id="test-results";
   el.textContent=out.join("\n"); document.body.appendChild(el);
   document.title=out.every(l=>l.startsWith("PASS"))?"TESTS PASS":"TESTS FAIL";

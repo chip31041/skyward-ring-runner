@@ -39,23 +39,33 @@ desktop browser. Everything runs offline from static files.
 
 ## What's inside
 
-- Perfect/Combo ring scoring, fuel burn coupled to throttle,
-  living crosswind drift, particles (wingtip trails, ring bursts,
-  landing dust, speed lines)
+- Perfect/Combo ring scoring with a visible score multiplier,
+  fuel burn coupled to throttle, living crosswind drift,
+  particles (wingtip condensation in hard turns, exhaust puffs,
+  ring bursts, landing dust, speed lines), and a dusk clock that
+  deepens from 18:38 as you fly.
 
-- Golden-hour low-poly world: triangle-lit procedural terrain, river
-  with sun glitter, furrowed fields, pine forest, hazy mountain
-  layers, sprite cumulus + cirrus, drifting cloud shadows, a full
-  airfield with runway markings and an animated windsock,
-  edge lights, hangars and a tower.
-- An 8-ring course: gold target ring with distance tag, centre
-  bonuses, +9s per ring, miss detection.
+- Golden-hour low-poly world: vertex-colour (Gouraud) procedural
+  terrain where field parcels cross-fade at noise-wobbled hedgerow
+  borders and forest, altitude bands and the river bank all melt
+  into each other, river with a molten sun-glitter path, pine forest mixed
+  with autumn canopies, snow-dusted hazy ridges, first stars, lens
+  flare and light shafts, sprite cumulus + cirrus, drifting cloud
+  shadows, riverside villages with lit windows, chimney smoke and a
+  church spire, drifting hot-air balloons with burner flames, a
+  skein of geese, and a full airfield with runway markings and an
+  animated windsock, edge lights, hangars and a tower.
+- An 8-ring course: numbered gold target ring with distance tag,
+  centre bonuses, +9s per ring, miss detection.
 - Chase camera with a detailed low-wing aircraft (bank, prop blur,
-  canopy reflections, blinking nav lights, ground shadow) and a
-  cockpit camera with attitude ball, airspeed, altimeter, vertical
-  speed, heading, throttle quadrant, warning lamps and yoke.
-- HUD: compass tape, speed/altitude readouts, score, clock,
-  throttle bar, north-up minimap with river/runway/rings.
+  canopy reflections, wheel spats, antenna wire, blinking nav
+  lights, ground shadow) and a cockpit camera with attitude ball,
+  airspeed, altimeter, vertical speed, heading, throttle quadrant,
+  radio stack with lit COM/NAV/GPS readouts, switch row, circuit
+  breakers, warning lamps, golden dust motes and yoke.
+- HUD: compass tape, speed/altitude/vertical-speed readouts, score
+  with multiplier, next-ring distance, clock with dusk time and
+  wind, throttle/fuel bars, north-up minimap with river/runway/rings.
 - Flight model with throttle, drag, climb penalty and stall;
   terrain collision and gentle-landing detection.
 - Generated WebAudio engine hum, ring chimes and touchdown thud.

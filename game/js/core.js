@@ -1,6 +1,6 @@
 "use strict";
 /* ============================================================
-   SKYWARD — Ring Runner (2.0 golden-hour edition)
+   SKYWARD — Ring Runner (3.0 dusk edition)
    A complete original flight game. No network, no external
    assets: terrain, aircraft, instruments and sound are all
    generated in code. Cinematic low-poly art direction: warm
@@ -115,6 +115,14 @@ function gameOver(title, text){
   document.getElementById("overlay").classList.remove("hidden");
   stopEngine();
 }
+/* Dusk deepens as you fly: 18:38 at launch, ~1 game-minute
+   per 6 real seconds, shown on the HUD clock. */
+function duskClock(elapsed){
+  const mins=18*60+38+Math.floor(elapsed/6);
+  return String(Math.floor(mins/60)%24).padStart(2,"0")+":"+
+         String(mins%60).padStart(2,"0");
+}
+function scoreMultiplier(){ return Math.max(1,S.combo); }
 function scoreBreakdown(){
   const p=S.parts;
   return "Rings <b>"+p.rings+"</b> · Perfect <b>"+p.perfect+"</b> · Combo <b>"+p.combo+
@@ -194,14 +202,26 @@ function updateParticles(dt){
     p.vx*=dr; p.vz*=dr; p.vy=p.vy*dr+p.grav*dt;
     p.x+=p.vx*dt; p.y+=p.vy*dt; p.z+=p.vz*dt;
   }
-  // wingtip vapour trails in chase view at speed
+  // wingtip vapour trails, denser in hard turns (condensation)
   if (S.mode==="flying" && S.speed>52){
     const rx=Math.cos(S.heading), rz=-Math.sin(S.heading);
+    const hard=Math.abs(S.roll)>0.42;
     for(const s of [-1,1]){
       spawnParticle({ x:S.x+rx*16.5*s, y:S.y-1.2, z:S.z+rz*16.5*s,
         vx:-Math.sin(S.heading)*4, vy:-1.5, vz:-Math.cos(S.heading)*4,
-        maxLife:0.85, size:1.15, col:"255,238,220", drag:0.6 });
+        maxLife:hard?1.25:0.85, size:hard?1.7:1.15, col:"255,238,220", drag:0.6 });
+      if (hard) spawnParticle({ x:S.x+rx*9*s, y:S.y+0.6, z:S.z+rz*9*s,
+        vx:0, vy:-0.6, vz:0, maxLife:0.7, size:2.1, col:"255,246,232", drag:0.8 });
     }
+  }
+  // exhaust puffs under power, heat-grey, drifting back
+  if (S.mode==="flying" && S.fuel>0 && S.throttle>0.45 && Math.random()<0.55){
+    const rx=Math.cos(S.heading), rz=-Math.sin(S.heading);
+    spawnParticle({ x:S.x-Math.sin(S.heading)*10+rx*4.5, y:S.y-2.6,
+      z:S.z-Math.cos(S.heading)*10+rz*4.5,
+      vx:-Math.sin(S.heading)*9+(Math.random()-0.5)*2, vy:-2.2,
+      vz:-Math.cos(S.heading)*9+(Math.random()-0.5)*2,
+      maxLife:0.9+Math.random()*0.5, size:1.5, col:"196,178,168", drag:1.1 });
   }
 }
 function drawParticles(){

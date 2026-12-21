@@ -148,9 +148,6 @@ function headingGauge(cx,cy,r,hdgDeg){
   ctx.fillStyle="#ffd23e";
   ctx.beginPath(); ctx.moveTo(cx-6,cy-r*0.93); ctx.lineTo(cx+6,cy-r*0.93);
   ctx.lineTo(cx,cy-r*0.80); ctx.closePath(); ctx.fill();
-  ctx.fillStyle="#ffd98a"; ctx.font="700 "+Math.max(9,r*0.18)+"px 'Segoe UI',sans-serif";
-  ctx.textAlign="center";
-  ctx.fillText("HEADING",cx,cy+r*0.44);
   glassReflection(cx,cy,r);
 }
 function drawCockpit(){
@@ -185,6 +182,14 @@ function drawCockpit(){
   ctx.moveTo(W*0.20,0); ctx.lineTo(W*0.40,0); ctx.lineTo(W*0.24,panelY); ctx.lineTo(W*0.08,panelY);
   ctx.closePath(); ctx.fill();
   ctx.restore();
+  // golden dust motes drifting in the windshield light
+  for(let i=0;i<46;i++){
+    const dx=((hash2(i,61)+S.t*0.006*(0.5+hash2(i,62)))%1)*W;
+    const dy=H*0.06+hash2(i,63)*panelY*0.82+Math.sin(S.t*0.7+i*1.9)*5;
+    const a=0.10+0.30*Math.abs(Math.sin(S.t*1.3+i*2.7));
+    ctx.beginPath(); ctx.arc(dx,dy,hash2(i,64)>0.85?2.2:1.3,0,TAU);
+    ctx.fillStyle="rgba(255,226,180,"+a+")"; ctx.fill();
+  }
   // streamlined nose cowl
   let g=ctx.createLinearGradient(W/2-64,0,W/2+64,0);
   g.addColorStop(0,"#8e1c22"); g.addColorStop(0.42,"#f2e4c8");
@@ -230,7 +235,7 @@ function drawCockpit(){
   ctx.fillText(Math.round(feet).toLocaleString("en-US")+" ft",W*0.545,cy+r*0.34+r*0.22);
   gauge(W*0.705,cy,r,"VERT SPEED",clamp(vsi,-2000,2000),-2000,2000,"ft/min x1000",
         v=>(v/1000).toFixed(1).replace("-","−"));
-  headingGauge(W*0.862,cy,r,hdg);
+  headingGauge(W*0.820,cy,r,hdg);
   // throttle quadrant
   const tx=W*0.115, ty=cy+r*0.15;
   ctx.fillStyle="#0d1219"; ctx.strokeStyle="#8d99a8"; ctx.lineWidth=2;
@@ -265,6 +270,53 @@ function drawCockpit(){
     ctx.font="800 12px 'Segoe UI',sans-serif"; ctx.textAlign="center";
     ctx.fillText(name,lx,ly+4);
   });
+  // radio stack: COM/NAV frequencies with lit digits, squawk code
+  const rx=W*0.942, ry=cy-r*0.62;
+  ctx.fillStyle="#0a0e14"; ctx.strokeStyle="#8d99a8"; ctx.lineWidth=1.8;
+  ctx.beginPath(); ctx.roundRect(rx-54,ry-52,108,118,9); ctx.fill(); ctx.stroke();
+  ctx.textAlign="center";
+  ctx.fillStyle="#8fd8ff"; ctx.font="700 10px 'Segoe UI',sans-serif";
+  ctx.fillText("COM1        NAV1",rx,ry-36);
+  ctx.fillStyle="#ffb02e"; ctx.font="800 13.5px 'Segoe UI',monospace";
+  ctx.fillText("118.70  110.30",rx,ry-16);
+  ctx.fillStyle="#59e07a"; ctx.font="800 14px 'Segoe UI',monospace";
+  ctx.fillText("XPDR 1200",rx,ry+6);
+  ctx.fillStyle="#8fd8ff"; ctx.font="700 10px 'Segoe UI',sans-serif";
+  ctx.fillText("GPS · RING "+Math.min(S.ring+1,RINGS.length)+"/"+RINGS.length,rx,ry+26);
+  const gpsNext=S.ring<RINGS.length?RINGS[S.ring]:null;
+  ctx.fillStyle="#ffe9b0"; ctx.font="800 14px 'Segoe UI',monospace";
+  ctx.fillText(gpsNext?Math.round(Math.hypot(gpsNext.x-S.x,gpsNext.z-S.z))+" m":"RUNWAY",rx,ry+46);
+  for(let i=0;i<4;i++){
+    ctx.beginPath(); ctx.arc(rx-42+i*28,ry+60,6,0,TAU);
+    ctx.fillStyle="#2c3542"; ctx.fill();
+    ctx.strokeStyle="#a8b8c8"; ctx.lineWidth=1.2; ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(rx-42+i*28,ry+60);
+    ctx.lineTo(rx-42+i*28+Math.cos(i*1.7+S.throttle*2)*4.4,
+               ry+60+Math.sin(i*1.7+S.throttle*2)*4.4);
+    ctx.strokeStyle="#ffd98a"; ctx.stroke();
+  }
+  // switch row + circuit breakers along the panel foot
+  const swY=H-38;
+  const switches=[["BAT",true],["ALT",true],["NAV",true],["STROBE",(S.t%1.2)<0.5],
+                  ["LAND",S.y<140],["PITOT",true],["FUEL P",S.fuel>0]];
+  switches.forEach(([name,on],i)=>{
+    const sx=W*0.545+i*52;
+    ctx.fillStyle="#0d1219"; ctx.strokeStyle="#5a6674"; ctx.lineWidth=1.2;
+    ctx.beginPath(); ctx.roundRect(sx-21,swY-15,42,30,6); ctx.fill(); ctx.stroke();
+    ctx.fillStyle=on?"#59e07a":"#3d4652";
+    ctx.beginPath(); ctx.arc(sx,swY-6,3.4,0,TAU); ctx.fill();
+    ctx.fillStyle="#c8d4e2"; ctx.font="700 9px 'Segoe UI',sans-serif";
+    ctx.textAlign="center"; ctx.fillText(name,sx,swY+10);
+  });
+  for(let i=0;i<9;i++){
+    const bx=W*0.205+i*24;
+    ctx.beginPath(); ctx.arc(bx,swY,5.5,0,TAU);
+    ctx.fillStyle=i===4?"#c62b32":"#232b36"; ctx.fill();
+    ctx.strokeStyle="#7a8794"; ctx.lineWidth=1.1; ctx.stroke();
+  }
+  ctx.fillStyle="#8fa2b4"; ctx.font="700 9px 'Segoe UI',sans-serif";
+  ctx.textAlign="left"; ctx.fillText("CIRCUIT BREAKERS",W*0.205-8,swY+22);
   // yoke: smaller, lower, clear of the attitude label
   const yx=W*0.375, yy=H*1.045;
   ctx.save(); ctx.translate(yx,yy); ctx.rotate(S.roll*0.7);
