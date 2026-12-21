@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skyward — Ring Runner</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#1c2340;
+    font-family:"Segoe UI",system-ui,-apple-system,Helvetica,Arial,sans-serif;}
+  #game{display:block;width:100vw;height:100vh;}
+  #overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    pointer-events:none;}
+  .card{pointer-events:auto;text-align:center;color:#fff;padding:34px 48px 30px;
+    background:linear-gradient(160deg,rgba(38,30,58,.78),rgba(74,44,52,.66));
+    border:1px solid rgba(255,214,160,.45);border-radius:20px;
+    box-shadow:0 24px 70px rgba(20,8,20,.55);backdrop-filter:blur(4px);max-width:640px;}
+  .card h1{margin:0;font-size:64px;letter-spacing:6px;font-weight:800;
+    background:linear-gradient(180deg,#fff3d0,#ffb85c 55%,#ff7a3d);
+    -webkit-background-clip:text;background-clip:text;color:transparent;}
+  .card h2{margin:2px 0 14px;font-size:19px;letter-spacing:9px;font-weight:600;color:#ffd9ae;}
+  .card p{margin:8px 0;font-size:15.5px;line-height:1.55;color:#fdf0dd;}
+  .keys{display:flex;gap:18px;justify-content:center;flex-wrap:wrap;margin:16px 0 6px;
+    font-size:13.5px;color:#ffe3c2;}
+  .keys b{display:inline-block;background:rgba(255,255,255,.14);border:1px solid rgba(255,220,180,.5);
+    border-bottom-width:3px;border-radius:6px;padding:1px 8px;margin-right:5px;color:#fff;font-weight:700;}
+  #startBtn{margin-top:18px;font-size:20px;font-weight:800;letter-spacing:2px;cursor:pointer;
+    color:#2a1403;background:linear-gradient(180deg,#ffd968,#ff8a3d);border:none;border-radius:999px;
+    padding:13px 46px;box-shadow:0 8px 24px rgba(255,140,50,.45);}
+  #startBtn:hover{filter:brightness(1.08);}
+  .hidden{display:none !important;}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="overlay">
+  <div class="card" id="titleCard">
+    <h1>SKYWARD</h1>
+    <h2>RING RUNNER</h2>
+    <p>Thread the golden rings over river, fields and pine hills at golden hour.<br>
+       Beat the clock, mind the stall and the fuel — then grease the landing back home.</p>
+    <div class="keys">
+      <span><b>&larr;&rarr;</b>or<b>A</b><b>D</b>bank</span>
+      <span><b>&uarr;&darr;</b>pitch</span>
+      <span><b>Shift</b>/<b>Ctrl</b>throttle</span>
+      <span><b>C</b>camera</span>
+      <span><b>P</b>pause</span>
+      <span><b>R</b>restart</span>
+    </div>
+    <p style="font-size:13px;color:#f2cfa4">Mouse steers too — move to bank &amp; climb, wheel for throttle.</p>
+    <button id="startBtn">TAKE OFF</button>
+  </div>
+</div>
+<script src="js/core.js"></script>
+<script src="js/flight-model.js"></script>
+<script src="js/terrain.js"></script>
+<script src="js/aircraft.js"></script>
+<script src="js/cockpit.js"></script>
+<script src="js/hud.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
